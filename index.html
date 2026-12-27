@@ -15,7 +15,7 @@
       }
     </script>
   </head>
-  <body data-mode="regular" data-residual="octa">
+  <body data-mode="regular" data-residual="octa" data-cover-shader="solid">
     <canvas id="scene" aria-label="Interactive 3D model of a truncated tetrahedron decomposed into regular cells or tetrahedra"></canvas>
 
     <aside class="panel" aria-label="About this decomposition">
@@ -59,35 +59,27 @@
           <input id="refinement" type="range" min="0" max="4" step="1" value="1" />
         </div>
 
-        <div class="mode-switch residual-switch" role="group" aria-label="Residual octahedra">
-          <button
-            id="residualOcta"
-            type="button"
-            class="mode-button active"
-            aria-pressed="true"
-            title="Show the residual octahedra solid"
-          >
-            Octahedra
-          </button>
-          <button
-            id="residualVoids"
-            type="button"
-            class="mode-button"
-            aria-pressed="false"
-            title="Leave the residual octahedra empty as ghost outlines"
-          >
-            Voids
-          </button>
-          <button
-            id="residualCover"
-            type="button"
-            class="mode-button"
-            aria-pressed="false"
-            title="Replace each residual octahedron with 8 overlapping regular tetrahedra"
-          >
-            Cover tets
-          </button>
-        </div>
+        <label class="select-row residual-control" for="residualMode">
+          <span>Residual</span>
+          <select id="residualMode" aria-label="Residual octahedra view">
+            <option value="octa" selected>Solid octahedra</option>
+            <option value="voids">Empty voids</option>
+            <option value="cover">Cover tets</option>
+            <option value="truncEquator">Truncated: equator squares</option>
+            <option value="truncHex">Truncated: hex midplanes</option>
+          </select>
+        </label>
+
+        <label class="select-row cover-shader-control" for="coverShader">
+          <span>Cover shader</span>
+          <select id="coverShader" aria-label="Cover tetrahedra shader">
+            <option value="solid" selected>Solid</option>
+            <option value="glass">Glass</option>
+            <option value="fresnel">Fresnel rim</option>
+            <option value="xray">X-ray</option>
+            <option value="hologram">Hologram</option>
+          </select>
+        </label>
 
         <div class="slider-head">
           <label for="explode">Explode</label>
@@ -129,6 +121,14 @@
         <div class="legend-row mode-regular residual-cover">
           <span class="swatch" style="--swatch: #ff8a5c"></span>
           <span>overlapping regular cover tetrahedra</span>
+        </div>
+        <div class="legend-row mode-regular residual-truncEquator">
+          <span class="swatch" style="--swatch: #ff8a5c"></span>
+          <span>equatorial-truncated cover tetrahedra</span>
+        </div>
+        <div class="legend-row mode-regular residual-truncHex">
+          <span class="swatch" style="--swatch: #ff8a5c"></span>
+          <span>hex-midplane-truncated cover frusta</span>
         </div>
         <div class="legend-row mode-split">
           <span class="swatch" style="--swatch: #35c9b6"></span>

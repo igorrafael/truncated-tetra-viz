@@ -44,7 +44,13 @@ const COLOR_BY_KEY = new Map([
 
 function visualKey(cell) {
   if (cell.kind === "octa") return "octa";
-  if (cell.kind === "cover-tet") return "cover";
+  if (
+    cell.kind === "cover-tet" ||
+    cell.kind === "trunc-tet" ||
+    cell.kind === "trunc-frustum"
+  ) {
+    return "cover";
+  }
   if (cell.kind === "split") return `split-${cell.group % SPLIT_COLORS.length}`;
   return "tet";
 }
@@ -69,18 +75,68 @@ function formatCount(value) {
 
 function regularCopy(depth, cells, residualMode = "octa") {
   const unitTets = 7;
-  const octas = cells.reduce((count, cell) => count + (cell.kind === "octa" ? 1 : 0), 0);
-  const coverTets = cells.reduce(
-    (count, cell) => count + (cell.kind === "cover-tet" ? 1 : 0),
-    0,
-  );
-  const sourceOctas = octas || coverTets / 8;
-  const tetrahedra = cells.length - octas - coverTets;
-  const refinedTets = tetrahedra - unitTets;
+  let octas = 0;
+  let refinedTets = 0;
+  let coverTets = 0;
+  let truncTets = 0;
+  let truncFrusta = 0;
+  for (const cell of cells) {
+    if (cell.kind === "octa") octas += 1;
+    else if (cell.kind === "tet") refinedTets += 1;
+    else if (cell.kind === "cover-tet") coverTets += 1;
+    else if (cell.kind === "trunc-tet") truncTets += 1;
+    else if (cell.kind === "trunc-frustum") truncFrusta += 1;
+  }
+  const baseTets = unitTets + refinedTets;
+  const sourceOctas = octas || (coverTets || truncTets || truncFrusta) / 8;
   const denominator = 2 ** depth;
 
+  if (residualMode === "truncEquator") {
+    const total = cells.length;
+    const degree = denominator === 1 ? "1" : `1 / ${denominator}`;
+    return {
+      title: `${formatCount(total)} tetrahedra`,
+      lede: "Truncate the cover tetrahedra with the octahedron's three equatorial square planes. Each residual octahedron becomes 8 face pyramids that meet at its centre and partition it without overlaps.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(truncTets), "truncated cover tetrahedra"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: the 7 unit tetrahedra plus ${formatCount(truncTets)} truncated cover tetrahedra fill the hull exactly. Each truncated cover tet has an equilateral base of edge 1 and three right-isosceles faces (45° · 45° · 90°) meeting at the octahedron centre.`
+          : `At depth ${depth}, the ${formatCount(sourceOctas)} residual octahedra each split into 8 truncated cover tetrahedra with no overlap. Each has an equilateral base of edge <span class="math">${degree}</span> and three right-isosceles faces (45° · 45° · 90°) meeting at the octahedron centre.`,
+      triangleNote:
+        "Equatorial-truncated cover tetrahedra have one equilateral face (60° · 60° · 60°) and three right-isosceles faces (45° · 45° · 90°). The base regular tetrahedra are all equilateral.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(total)} tetrahedra with equatorial-truncated cover (depth ${depth})`,
+    };
+  }
+
+  if (residualMode === "truncHex") {
+    const total = cells.length;
+    const overlapPercent = ((12 / 23) * (3 / 4) ** depth * 100).toFixed(1);
+    const degree = denominator === 1 ? "1" : `1 / ${denominator}`;
+    const halfDegree = 2 * denominator === 2 ? "1 / 2" : `1 / ${2 * denominator}`;
+    return {
+      title: `${formatCount(total)} cells`,
+      lede: "Truncate each cover tetrahedron at the face-parallel hexagon midplane of its octahedron. Each residual octahedron becomes 8 triangular frusta; they overlap inside it and still cover it completely.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(truncFrusta), "truncated cover frusta"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: the 7 unit tetrahedra plus ${formatCount(truncFrusta)} truncated cover frusta cover the hull with ${overlapPercent}% extra overlapping volume. Each frustum has 2 equilateral triangles (edges 1 and 1 / 2) and 3 isosceles trapezoids (60° and 120°).`
+          : `At depth ${depth}, each of the ${formatCount(sourceOctas)} residual octahedra gives 8 truncated cover frusta; their extra overlap is ${overlapPercent}% of the hull. Each has 2 equilateral triangles (edges <span class="math">${degree}</span> and <span class="math">${halfDegree}</span>) and 3 isosceles trapezoids (60° and 120°).`,
+      triangleNote:
+        "Both triangular faces of each truncated cover frustum are equilateral (60° · 60° · 60°). Its three trapezoidal faces have angles 60° and 120°.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(total)} cells with hex-midplane-truncated cover (depth ${depth})`,
+    };
+  }
+
   if (residualMode === "cover") {
-    const total = tetrahedra + coverTets;
+    const total = baseTets + coverTets;
     // Cover tetrahedra have twice the residual octahedra's combined volume;
     // the extra overlapping volume as a fraction of the hull is the same as
     // the residual octahedra's share, (16/23)(3/4)^depth.
@@ -98,7 +154,7 @@ function regularCopy(depth, cells, residualMode = "octa") {
           ? `No refinement yet: the 7 unit tetrahedra and ${formatCount(coverTets)} regular cover tetrahedra (8 per octahedron) cover the hull completely; their extra overlapping volume is ${overlapPercent}% of the hull. Every piece is regular, with equilateral faces (60°).`
           : `At depth ${depth}, 8 regular cover tetrahedra of edge <span class="math">1 / ${denominator}</span> replace each of the ${formatCount(sourceOctas)} residual octahedra; their extra overlapping volume is ${overlapPercent}% of the hull. Every piece is regular, with equilateral faces (60°).`,
       triangleNote:
-        "All pieces are regular tetrahedra, so every face is equilateral (60°). The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
+        "All pieces are regular tetrahedra, so every face is equilateral (60°). The right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover, where octahedra are cut by planes.",
       documentTitle: `Truncated tetrahedron · ${formatCount(total)} regular tetrahedra with overlapping cover (depth ${depth})`,
     };
   }
@@ -111,7 +167,7 @@ function regularCopy(depth, cells, residualMode = "octa") {
     const filledPercent = (((23 - voidUnits) / 23) * 100).toFixed(1);
     const voidPercent = ((voidUnits / 23) * 100).toFixed(1);
     return {
-      title: `${formatCount(tetrahedra)} tetrahedra`,
+      title: `${formatCount(baseTets)} tetrahedra`,
       lede: "Leave the remaining octahedra empty. Only regular tetrahedra are drawn; the gaps appear as ghost outlines.",
       stats: [
         [String(unitTets), "regular unit tetrahedra"],
@@ -121,10 +177,10 @@ function regularCopy(depth, cells, residualMode = "octa") {
       note:
         depth === 0
           ? `No refinement yet: the 7 unit tetrahedra fill ${filledPercent}% of the hull, and the 4 octahedra are left empty as ghost outlines (${voidPercent}% void). Every face is equilateral (60°).`
-          : `The ${formatCount(tetrahedra)} tetrahedra fill ${filledPercent}% of the hull; the ${formatCount(octas)} empty octahedra are shown as ghost outlines (${voidPercent}% void). At depth ${depth} edges are${depth > 1 ? ` <span class="math">1 / 2</span> through` : ""} <span class="math">1 / ${denominator}</span>; every face is equilateral (60°) with no <span class="math">√2</span> edges.`,
+          : `The ${formatCount(baseTets)} tetrahedra fill ${filledPercent}% of the hull; the ${formatCount(octas)} empty octahedra are shown as ghost outlines (${voidPercent}% void). At depth ${depth} edges are${depth > 1 ? ` <span class="math">1 / 2</span> through` : ""} <span class="math">1 / ${denominator}</span>; every face is equilateral (60°) with no <span class="math">√2</span> edges.`,
       triangleNote:
-        "Every face of the remaining tetrahedra is equilateral (60°) at every refinement depth. The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
-      documentTitle: `Truncated tetrahedron · ${formatCount(tetrahedra)} tetrahedra + ${formatCount(octas)} voids (depth ${depth})`,
+        "Every face of the remaining tetrahedra is equilateral (60°) at every refinement depth. The right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover, where octahedra are cut by planes.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(baseTets)} tetrahedra + ${formatCount(octas)} voids (depth ${depth})`,
     };
   }
 
@@ -141,7 +197,7 @@ function regularCopy(depth, cells, residualMode = "octa") {
         ? 'No refinement yet: just the 7 unit tetrahedra and 4 unit octahedra. Every face is an equilateral triangle with 60° angles.'
         : `Every face is an equilateral triangle with 60° angles. At depth ${depth} the octahedra have edge <span class="math">1 / ${denominator}</span>${depth > 1 ? `, and refined tetrahedra have edges <span class="math">1 / 2</span> through <span class="math">1 / ${denominator}</span>` : ""}. No irregular tetrahedra and no <span class="math">√2</span> edges.`,
     triangleNote:
-      "Every face is equilateral (60°) at every refinement depth. The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
+      "Every face is equilateral (60°) at every refinement depth. The right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover, where octahedra are cut by planes.",
     documentTitle: `Truncated tetrahedron · ${formatCount(cells.length)} regular cells (depth ${depth})`,
   };
 }
@@ -166,11 +222,19 @@ const explodeButton = document.querySelector("#explodeAll");
 const resetViewButton = document.querySelector("#resetView");
 const outlineToggle = document.querySelector("#outline");
 const autoRotateToggle = document.querySelector("#autoRotate");
-const residualButtons = {
-  octa: document.querySelector("#residualOcta"),
-  voids: document.querySelector("#residualVoids"),
-  cover: document.querySelector("#residualCover"),
-};
+const RESIDUAL_MODES = new Set([
+  "octa",
+  "voids",
+  "cover",
+  "truncEquator",
+  "truncHex",
+]);
+const COVER_RESIDUAL_MODES = new Set(["cover", "truncEquator", "truncHex"]);
+const residualSelect = document.querySelector("#residualMode");
+const coverShaderSelect = document.querySelector("#coverShader");
+function isCoverResidual(mode = residualMode) {
+  return COVER_RESIDUAL_MODES.has(mode);
+}
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -271,10 +335,164 @@ function materialFor(key) {
   return material;
 }
 
+const COVER_SHADERS = {
+  solid: { label: "Solid" },
+  glass: {
+    label: "Glass",
+    color: "#ff8a5c",
+    rimColor: "#ffe2d2",
+    baseOpacity: 0.12,
+    rimOpacity: 0.68,
+    rimPower: 2.4,
+    blending: THREE.NormalBlending,
+    edgeColor: "#ffd0b8",
+    edgeOpacity: 0.32,
+  },
+  fresnel: {
+    label: "Fresnel rim",
+    color: "#ff8a5c",
+    rimColor: "#ffd7c1",
+    baseOpacity: 0.03,
+    rimOpacity: 0.92,
+    rimPower: 1.8,
+    blending: THREE.NormalBlending,
+    edgeColor: "#ffb08c",
+    edgeOpacity: 0.28,
+  },
+  xray: {
+    label: "X-ray",
+    color: "#ff9470",
+    rimColor: "#fff2e8",
+    baseOpacity: 0.012,
+    rimOpacity: 0.085,
+    rimPower: 2.8,
+    blending: THREE.AdditiveBlending,
+    edgeColor: "#ffb58f",
+    edgeOpacity: 0.09,
+    edgeBlending: THREE.AdditiveBlending,
+  },
+  hologram: {
+    label: "Hologram",
+    color: "#ff8a5c",
+    rimColor: "#ffdc9c",
+    baseOpacity: 0.16,
+    rimOpacity: 0.9,
+    rimPower: 2.0,
+    scanAmount: 1,
+    scanScale: 110,
+    scanSpeed: 4.5,
+    blending: THREE.NormalBlending,
+    edgeColor: "#ffb36f",
+    edgeOpacity: 0.34,
+  },
+};
+
+const COVER_VERTEX_SHADER = `
+  varying vec3 vNormal;
+  varying vec3 vViewPosition;
+  varying vec3 vWorldPosition;
+
+  void main() {
+    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+    vWorldPosition = worldPosition.xyz;
+    vec4 viewPosition = viewMatrix * worldPosition;
+    vViewPosition = -viewPosition.xyz;
+    vNormal = normalize(normalMatrix * normal);
+    gl_Position = projectionMatrix * viewPosition;
+  }
+`;
+
+const COVER_FRAGMENT_SHADER = `
+  uniform vec3 uColor;
+  uniform vec3 uRimColor;
+  uniform float uBaseOpacity;
+  uniform float uRimOpacity;
+  uniform float uRimPower;
+  uniform float uScanAmount;
+  uniform float uScanScale;
+  uniform float uScanSpeed;
+  uniform float uTime;
+
+  varying vec3 vNormal;
+  varying vec3 vViewPosition;
+  varying vec3 vWorldPosition;
+
+  void main() {
+    vec3 normal = normalize(vNormal);
+    vec3 viewDirection = normalize(vViewPosition);
+    float facing = clamp(abs(dot(normal, viewDirection)), 0.0, 1.0);
+    float rim = pow(1.0 - facing, uRimPower);
+    float alpha = mix(uBaseOpacity, uRimOpacity, rim);
+    vec3 color = mix(uColor, uRimColor, rim);
+
+    if (uScanAmount > 0.0) {
+      float scan = 0.5 + 0.5 * sin(vWorldPosition.y * uScanScale - uTime * uScanSpeed);
+      float band = smoothstep(0.25, 0.8, scan);
+      alpha *= mix(1.0, 0.25 + 0.75 * band, uScanAmount);
+      color *= mix(1.0, 0.75 + 0.35 * band, uScanAmount);
+    }
+
+    gl_FragColor = vec4(color, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+let coverShaderPreset = "solid";
+const coverShaderMaterials = new Map();
+const coverEdgeMaterials = new Map();
+
+for (const [preset, config] of Object.entries(COVER_SHADERS)) {
+  if (preset === "solid") continue;
+  coverShaderMaterials.set(
+    preset,
+    new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(config.color) },
+        uRimColor: { value: new THREE.Color(config.rimColor) },
+        uBaseOpacity: { value: config.baseOpacity },
+        uRimOpacity: { value: config.rimOpacity },
+        uRimPower: { value: config.rimPower },
+        uScanAmount: { value: config.scanAmount ?? 0 },
+        uScanScale: { value: config.scanScale ?? 1 },
+        uScanSpeed: { value: config.scanSpeed ?? 0 },
+        uTime: { value: 0 },
+      },
+      vertexShader: COVER_VERTEX_SHADER,
+      fragmentShader: COVER_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: config.blending,
+    }),
+  );
+  coverEdgeMaterials.set(
+    preset,
+    new THREE.LineBasicMaterial({
+      color: new THREE.Color(config.edgeColor),
+      transparent: true,
+      opacity: config.edgeOpacity,
+      depthWrite: false,
+      blending: config.edgeBlending ?? config.blending,
+    }),
+  );
+}
+
+function coverMaterialFor(preset = coverShaderPreset) {
+  if (preset === "solid") return materialFor("cover");
+  return coverShaderMaterials.get(preset) ?? materialFor("cover");
+}
+
+function coverEdgeMaterialFor(preset = coverShaderPreset) {
+  if (preset === "solid") return edgeLineMaterial;
+  return coverEdgeMaterials.get(preset) ?? edgeLineMaterial;
+}
+
 // One buffer per color class for all faces, plus one buffer for solid edges
-// and (when present) one for octahedron edges. Octahedra reuse those buffers
-// with ghost materials when they are left as empty voids. Exploding translates
-// every cell rigidly, so only vertex positions change.
+// and (when present) one for octahedron or cover-tetrahedron edges.
+// Octahedra reuse those buffers with ghost materials when they are left as
+// empty voids. Exploding translates every cell rigidly, so only vertex
+// positions change.
 function buildCellSet(cells) {
   const wrapper = new THREE.Group();
   const radiusTerms = [];
@@ -292,7 +510,7 @@ function buildCellSet(cells) {
       radiusTerms.push([vertex.lengthSq(), vertex.dot(centroid), centroid.lengthSq()]);
     }
 
-    const faces = cell.kind === "octa" ? OCTA_FACES : TETRA_FACES;
+    const faces = cell.faces ?? (cell.kind === "octa" ? OCTA_FACES : TETRA_FACES);
     const key = visualKey(cell);
     let part = faceParts.get(key);
     if (!part) {
@@ -313,20 +531,14 @@ function buildCellSet(cells) {
       part.cells.push(cellIndex, cellIndex, cellIndex);
     }
 
-    const edgeKey = key === "octa" ? "octa" : "solid";
+    const edgeKey = key === "octa" ? "octa" : key === "cover" ? "cover" : "solid";
     let edgePart = edgeParts.get(edgeKey);
     if (!edgePart) {
       edgePart = { positions: [], cells: [] };
       edgeParts.set(edgeKey, edgePart);
     }
-    const seen = new Set();
-    for (const face of faces) {
-      for (let i = 0; i < 3; i += 1) {
-        const ia = face[i];
-        const ib = face[(i + 1) % 3];
-        const edgeId = ia < ib ? `${ia}-${ib}` : `${ib}-${ia}`;
-        if (seen.has(edgeId)) continue;
-        seen.add(edgeId);
+    if (cell.edges) {
+      for (const [ia, ib] of cell.edges) {
         edgePart.positions.push(
           vertices[ia].x,
           vertices[ia].y,
@@ -337,12 +549,34 @@ function buildCellSet(cells) {
         );
         edgePart.cells.push(cellIndex, cellIndex);
       }
+    } else {
+      const seen = new Set();
+      for (const face of faces) {
+        for (let i = 0; i < 3; i += 1) {
+          const ia = face[i];
+          const ib = face[(i + 1) % 3];
+          const edgeId = ia < ib ? `${ia}-${ib}` : `${ib}-${ia}`;
+          if (seen.has(edgeId)) continue;
+          seen.add(edgeId);
+          edgePart.positions.push(
+            vertices[ia].x,
+            vertices[ia].y,
+            vertices[ia].z,
+            vertices[ib].x,
+            vertices[ib].y,
+            vertices[ib].z,
+          );
+          edgePart.cells.push(cellIndex, cellIndex);
+        }
+      }
     }
   });
 
   const parts = [];
   const solidOctaObjects = [];
   const ghostOctaObjects = [];
+  const coverMeshes = [];
+  const coverEdgeObjects = [];
 
   for (const [key, part] of faceParts) {
     const geometry = new THREE.BufferGeometry();
@@ -350,7 +584,14 @@ function buildCellSet(cells) {
     const attribute = new THREE.BufferAttribute(new Float32Array(base), 3);
     geometry.setAttribute("position", attribute);
     geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, materialFor(key));
+    const mesh = new THREE.Mesh(
+      geometry,
+      key === "cover" ? coverMaterialFor() : materialFor(key),
+    );
+    if (key === "cover") {
+      coverMeshes.push(mesh);
+      mesh.renderOrder = coverShaderPreset === "solid" ? 0 : 1;
+    }
     wrapper.add(mesh);
     parts.push({ attribute, base, cells: new Int32Array(part.cells) });
 
@@ -381,6 +622,11 @@ function buildCellSet(cells) {
       ghostLines.renderOrder = 2;
       wrapper.add(ghostLines);
       ghostOctaObjects.push(ghostLines);
+    } else if (key === "cover") {
+      const coverLines = new THREE.LineSegments(geometry, coverEdgeMaterialFor());
+      coverLines.renderOrder = coverShaderPreset === "solid" ? 0 : 2;
+      wrapper.add(coverLines);
+      coverEdgeObjects.push(coverLines);
     } else {
       wrapper.add(new THREE.LineSegments(geometry, edgeLineMaterial));
     }
@@ -412,7 +658,22 @@ function buildCellSet(cells) {
     for (const object of ghostOctaObjects) object.visible = enabled;
   }
 
-  return { wrapper, radiusTerms, setExplode, setVoids };
+  function setCoverShader(preset) {
+    if (!Object.hasOwn(COVER_SHADERS, preset)) return;
+    const material = coverMaterialFor(preset);
+    const edgeMaterial = coverEdgeMaterialFor(preset);
+    const transparent = preset !== "solid";
+    for (const mesh of coverMeshes) {
+      mesh.material = material;
+      mesh.renderOrder = transparent ? 1 : 0;
+    }
+    for (const lines of coverEdgeObjects) {
+      lines.material = edgeMaterial;
+      lines.renderOrder = transparent ? 2 : 0;
+    }
+  }
+
+  return { wrapper, radiusTerms, setExplode, setVoids, setCoverShader };
 }
 
 const splitSet = buildCellSet(PIECES);
@@ -421,18 +682,29 @@ assembly.add(splitSet.wrapper);
 
 const regularSets = new Map();
 
-function getRegularSet(depth, coverOctas = false) {
-  const cacheKey = `${depth}:${coverOctas ? "cover" : "base"}`;
+function getRegularSet(depth, residual = "octa") {
+  const setKind = residual === "voids" ? "octa" : residual;
+  const cacheKey = `${depth}:${setKind}`;
   let set = regularSets.get(cacheKey);
   if (!set) {
-    const cells = regularCells(depth, { coverOctas });
+    const cells = regularCells(depth, {
+      coverOctas: residual === "cover",
+      truncate:
+        residual === "truncEquator"
+          ? "equator"
+          : residual === "truncHex"
+            ? "hex"
+            : null,
+    });
     set = buildCellSet(cells);
-    set.copies = coverOctas
-      ? { cover: regularCopy(depth, cells, "cover") }
-      : {
-          octa: regularCopy(depth, cells, "octa"),
-          voids: regularCopy(depth, cells, "voids"),
-        };
+    if (isCoverResidual(residual)) {
+      set.copies = { [residual]: regularCopy(depth, cells, residual) };
+    } else {
+      set.copies = {
+        octa: regularCopy(depth, cells, "octa"),
+        voids: regularCopy(depth, cells, "voids"),
+      };
+    }
     set.wrapper.visible = false;
     assembly.add(set.wrapper);
     regularSets.set(cacheKey, set);
@@ -539,12 +811,23 @@ function updateLayout(resetOrientation = false) {
   lastAppliedExplode = -1;
 }
 
+function formatDocumentTitle(baseTitle) {
+  if (
+    activeMode === "regular" &&
+    isCoverResidual() &&
+    coverShaderPreset !== "solid"
+  ) {
+    return `${baseTitle} · ${COVER_SHADERS[coverShaderPreset].label} cover shader`;
+  }
+  return baseTitle;
+}
+
 function applyCopy(copy) {
   panelTitle.textContent = copy.title;
   panelLede.textContent = copy.lede;
   panelNote.innerHTML = copy.note;
   triangleNote.textContent = copy.triangleNote;
-  document.title = copy.documentTitle;
+  document.title = formatDocumentTitle(copy.documentTitle);
   copy.stats.forEach(([value, label], index) => {
     statValues[index].textContent = value;
     statLabels[index].textContent = label;
@@ -573,7 +856,7 @@ function setMode(mode) {
     setVisibleSet(splitSet);
     applyCopy(SPLIT_COPY);
   } else {
-    const set = getRegularSet(refinement, residualMode === "cover");
+    const set = getRegularSet(refinement, residualMode);
     setVisibleSet(set, residualMode);
     applyCopy(set.copies[residualMode]);
   }
@@ -589,7 +872,7 @@ function setRefinement(depth) {
   refinementValue.textContent = String(next);
   if (activeMode !== "regular") return;
 
-  const set = getRegularSet(next, residualMode === "cover");
+  const set = getRegularSet(next, residualMode);
   setVisibleSet(set, residualMode);
   applyCopy(set.copies[residualMode]);
   updateLayout();
@@ -597,21 +880,28 @@ function setRefinement(depth) {
 }
 
 function setResidualMode(mode) {
-  if (!Object.hasOwn(residualButtons, mode)) return;
+  if (!RESIDUAL_MODES.has(mode)) return;
   residualMode = mode;
   document.body.dataset.residual = mode;
-  for (const [key, button] of Object.entries(residualButtons)) {
-    const active = key === mode;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-pressed", String(active));
-  }
+  residualSelect.value = mode;
   if (activeMode !== "regular") return;
 
-  const set = getRegularSet(refinement, mode === "cover");
+  const set = getRegularSet(refinement, mode);
   setVisibleSet(set, mode);
   applyCopy(set.copies[mode]);
   updateLayout();
   applyExplode(explodeCurrent);
+}
+
+function setCoverShader(preset) {
+  if (!Object.hasOwn(COVER_SHADERS, preset)) return;
+  coverShaderPreset = preset;
+  coverShaderSelect.value = preset;
+  document.body.dataset.coverShader = preset;
+  for (const set of regularSets.values()) set.setCoverShader(preset);
+  if (activeMode === "regular" && isCoverResidual() && activeSet?.copies[residualMode]) {
+    document.title = formatDocumentTitle(activeSet.copies[residualMode].documentTitle);
+  }
 }
 
 function setExplodeTarget(value, syncSlider = true) {
@@ -644,15 +934,21 @@ outlineToggle.addEventListener("change", () => {
   outline.visible = outlineToggle.checked;
 });
 
-for (const [mode, button] of Object.entries(residualButtons)) {
-  button.addEventListener("click", () => setResidualMode(mode));
-}
+residualSelect.addEventListener("change", () => {
+  setResidualMode(residualSelect.value);
+});
+
+coverShaderSelect.addEventListener("change", () => {
+  setCoverShader(coverShaderSelect.value);
+});
 
 autoRotateToggle.addEventListener("change", () => {
   controls.autoRotate = autoRotateToggle.checked;
 });
 
 window.addEventListener("resize", () => updateLayout());
+
+const clock = new THREE.Clock();
 
 function animate() {
   const difference = explodeTarget - explodeCurrent;
@@ -662,12 +958,20 @@ function animate() {
     explodeCurrent = explodeTarget;
   }
   applyExplode(explodeCurrent);
+  const elapsed = clock.getElapsedTime();
+  for (const material of coverShaderMaterials.values()) {
+    material.uniforms.uTime.value = elapsed;
+  }
   controls.update();
   renderer.render(scene, camera);
 }
 
 residualMode = "octa";
 document.body.dataset.residual = residualMode;
+residualSelect.value = residualMode;
+coverShaderPreset = "solid";
+coverShaderSelect.value = coverShaderPreset;
+document.body.dataset.coverShader = coverShaderPreset;
 refinementValue.textContent = String(refinement);
 setMode("regular");
 updateLayout(true);

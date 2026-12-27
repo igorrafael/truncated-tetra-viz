@@ -10,6 +10,7 @@ import {
   regularCells,
   splitOctahedron,
   toUnit,
+  truncatedCoverOctahedron,
 } from "./geometry.js";
 
 const length = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -64,6 +65,17 @@ function octahedronVolume(vertices) {
   const centre = [0, 1, 2].map((axis) => vertices.reduce((sum, v) => sum + v[axis], 0) / 6);
   return octaFaces.reduce(
     (sum, [ia, ib, ic]) => sum + signedVolume([centre, vertices[ia], vertices[ib], vertices[ic]]),
+    0,
+  );
+}
+
+function polyhedronVolume(vertices, faces) {
+  const interior = [0, 1, 2].map(
+    (axis) => vertices.reduce((sum, vertex) => sum + vertex[axis], 0) / vertices.length,
+  );
+  return faces.reduce(
+    (sum, [ia, ib, ic]) =>
+      sum + signedVolume([interior, vertices[ia], vertices[ib], vertices[ic]]),
     0,
   );
 }
@@ -200,8 +212,47 @@ for (let ix = -8; ix <= 8; ix += 1) {
   }
 }
 
+// The equatorial-square truncation gives eight face pyramids that partition
+// the octahedron exactly.
+const equatorPieces = truncatedCoverOctahedron(coverCentre, 1, "equator");
+assert.equal(equatorPieces.length, 8);
+for (const piece of equatorPieces) {
+  assert.equal(piece.vertices.length, 4);
+  const display = piece.vertices.map(toUnit);
+  const distances = pairDistances(display);
+  assert.equal(distances.length, 6);
+  for (const value of distances.slice(0, 3)) {
+    assert.ok(Math.abs(value - Math.SQRT1_2) < 1e-12);
+  }
+  for (const value of distances.slice(3)) assert.ok(Math.abs(value - 1) < 1e-12);
+  assert.ok(Math.abs(signedVolume(display) - Math.SQRT2 / 24) < 1e-12);
+  for (const vertex of piece.vertices) assert.ok(insideTruncatedTetrahedron(vertex));
+}
+
+// The face-parallel hexagon-midplane cut leaves triangular frusta: two
+// equilateral triangles (edges 1 and 1/2) and three isosceles trapezoids
+// (bases 1 and 1/2, legs 1/2).
+const hexPieces = truncatedCoverOctahedron(coverCentre, 1, "hex");
+assert.equal(hexPieces.length, 8);
+for (const piece of hexPieces) {
+  assert.equal(piece.vertices.length, 6);
+  assert.equal(piece.faces.length, 8);
+  assert.equal(piece.edges.length, 9);
+  const display = piece.vertices.map(toUnit);
+  const edgeLengths = piece.edges
+    .map(([ia, ib]) => length(display[ia], display[ib]))
+    .sort((a, b) => a - b);
+  for (const value of edgeLengths.slice(0, 6)) {
+    assert.ok(Math.abs(value - 0.5) < 1e-12);
+  }
+  for (const value of edgeLengths.slice(6)) assert.ok(Math.abs(value - 1) < 1e-12);
+  assert.ok(Math.abs(polyhedronVolume(display, piece.faces) - (7 * Math.SQRT2) / 96) < 1e-12);
+  for (const vertex of piece.vertices) assert.ok(insideTruncatedTetrahedron(vertex));
+}
+
 const depthCounts = [];
 const coverDepthCounts = [];
+const truncatedDepthCounts = [];
 const MAX_TEST_DEPTH = 4;
 const TETRA_VOLUME_PER_EDGE_CUBED = Math.SQRT2 / 12;
 const hullVolume = (23 * Math.SQRT2) / 12;
@@ -285,11 +336,108 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
   }
   const overlapVolume = 16 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
   assert.ok(Math.abs(coverVolume - (hullVolume + overlapVolume)) < 1e-9);
+
+  // Equatorial-square truncation: 8 disjoint face pyramids per residual
+  // octahedron, volume = octahedron volume, no overlap.
+  const equatorCells = regularCells(depth, { truncate: "equator" });
+  const expectedTruncatedPieces = 8 * expectedOctas;
+  assert.equal(equatorCells.filter((cell) => cell.kind === "regular").length, 7);
+  assert.equal(equatorCells.filter((cell) => cell.kind === "tet").length, expectedRefinedTets);
+  assert.equal(equatorCells.filter((cell) => cell.kind === "octa").length, 0);
+  assert.equal(equatorCells.filter((cell) => cell.kind === "cover-tet").length, 0);
+  assert.equal(equatorCells.filter((cell) => cell.kind === "trunc-tet").length, expectedTruncatedPieces);
+  assert.equal(equatorCells.length, 7 + expectedRefinedTets + expectedTruncatedPieces);
+  truncatedDepthCounts.push(equatorCells.length);
+
+  let equatorVolume = 0;
+  for (const cell of equatorCells) {
+    const edge = 2 ** -cell.level;
+    let cellVolume;
+    if (cell.kind === "trunc-tet") {
+      assert.equal(cell.level, depth);
+      assert.equal(cell.vertices.length, 4);
+      assert.ok(Number.isInteger(cell.group) && cell.group >= 0 && cell.group < 4);
+      const distances = pairDistances(cell.vertices);
+      assert.equal(distances.length, 6);
+      for (const value of distances.slice(0, 3)) {
+        assert.ok(Math.abs(value - edge / Math.SQRT2) < 1e-12);
+      }
+      for (const value of distances.slice(3)) assert.ok(Math.abs(value - edge) < 1e-12);
+      cellVolume = signedVolume(cell.vertices);
+      assert.ok(Math.abs(cellVolume - (Math.SQRT2 / 24) * edge ** 3) < 1e-15);
+    } else {
+      cellVolume = checkRegularCell(cell);
+      const expected = TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3;
+      assert.ok(Math.abs(cellVolume - expected) < 1e-15);
+    }
+    equatorVolume += cellVolume;
+    for (const vertex of cell.vertices) {
+      assert.ok(insideTruncatedTetrahedron(toFCC(vertex), 1e-9));
+    }
+  }
+  for (let group = 0; group < 4; group += 1) {
+    assert.equal(
+      equatorCells.filter((cell) => cell.kind === "trunc-tet" && cell.group === group).length,
+      8 * 6 ** depth,
+    );
+  }
+  assert.ok(Math.abs(equatorVolume - hullVolume) < 1e-9);
+
+  // Face-parallel hexagon-midplane truncation: 8 triangular frusta per
+  // residual octahedron; volume 7/8 of the cover tetrahedron, so the frus-
+  // ta cover the octahedron and leave overlap excess 3/4 of its volume.
+  const hexCells = regularCells(depth, { truncate: "hex" });
+  assert.equal(hexCells.filter((cell) => cell.kind === "regular").length, 7);
+  assert.equal(hexCells.filter((cell) => cell.kind === "tet").length, expectedRefinedTets);
+  assert.equal(hexCells.filter((cell) => cell.kind === "octa").length, 0);
+  assert.equal(hexCells.filter((cell) => cell.kind === "cover-tet").length, 0);
+  assert.equal(hexCells.filter((cell) => cell.kind === "trunc-frustum").length, expectedTruncatedPieces);
+  assert.equal(hexCells.length, 7 + expectedRefinedTets + expectedTruncatedPieces);
+
+  let hexVolume = 0;
+  for (const cell of hexCells) {
+    const edge = 2 ** -cell.level;
+    let cellVolume;
+    if (cell.kind === "trunc-frustum") {
+      assert.equal(cell.level, depth);
+      assert.equal(cell.vertices.length, 6);
+      assert.equal(cell.faces.length, 8);
+      assert.equal(cell.edges.length, 9);
+      assert.ok(Number.isInteger(cell.group) && cell.group >= 0 && cell.group < 4);
+      const edgeLengths = cell.edges
+        .map(([ia, ib]) => length(cell.vertices[ia], cell.vertices[ib]))
+        .sort((a, b) => a - b);
+      for (const value of edgeLengths.slice(0, 6)) {
+        assert.ok(Math.abs(value - edge / 2) < 1e-12);
+      }
+      for (const value of edgeLengths.slice(6)) assert.ok(Math.abs(value - edge) < 1e-12);
+      cellVolume = polyhedronVolume(cell.vertices, cell.faces);
+      assert.ok(
+        Math.abs(cellVolume - (7 * TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3) / 8) < 1e-15,
+      );
+    } else {
+      cellVolume = checkRegularCell(cell);
+      const expected = TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3;
+      assert.ok(Math.abs(cellVolume - expected) < 1e-15);
+    }
+    hexVolume += cellVolume;
+    for (const vertex of cell.vertices) {
+      assert.ok(insideTruncatedTetrahedron(toFCC(vertex), 1e-9));
+    }
+  }
+  for (let group = 0; group < 4; group += 1) {
+    assert.equal(
+      hexCells.filter((cell) => cell.kind === "trunc-frustum" && cell.group === group).length,
+      8 * 6 ** depth,
+    );
+  }
+  const hexOverlapVolume = 12 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
+  assert.ok(Math.abs(hexVolume - (hullVolume + hexOverlapVolume)) < 1e-9);
 }
 
 assert.equal(REGULAR_CELLS.length, 63);
 assert.equal(depthCounts[1], 63);
 
 console.log(
-  `geometry ok: 23 split tetrahedra; regular refinement depths 0..${MAX_TEST_DEPTH}: ${depthCounts.join(", ")} cells; covered depths 0..${MAX_TEST_DEPTH}: ${coverDepthCounts.join(", ")} tetrahedra`,
+  `geometry ok: 23 split tetrahedra; regular refinement depths 0..${MAX_TEST_DEPTH}: ${depthCounts.join(", ")} cells; covered depths 0..${MAX_TEST_DEPTH}: ${coverDepthCounts.join(", ")} tetrahedra; truncated cover depths 0..${MAX_TEST_DEPTH}: ${truncatedDepthCounts.join(", ")} cells`,
 );

@@ -7,8 +7,9 @@ shown two ways:
 
 - **Regular cells** (default): 63 regular cells at refinement depth 1; the depth slider
   recursively refines the octahedra through depth 4 (up to 13,479 cells), and residual
-  octahedra can be shown solid, left as ghost voids, or covered by 8 overlapping regular
-  tetrahedra each;
+  octahedra can be shown solid, left as ghost voids, covered by 8 overlapping regular
+  tetrahedra each, or replaced by two kinds of truncated cover pieces (equatorial face pyramids
+  or hex-midplane triangular frusta);
 - **23-tet split**: 23 equal-volume tetrahedra.
 
 ## Run
@@ -82,6 +83,34 @@ Every face in this view is equilateral (60° · 60° · 60°) at every depth.
 
   Every face is still equilateral (60° · 60° · 60°); the cover tetrahedra overlap rather than
   introducing irregular pieces.
+- **Truncated cover — equatorial squares:** use the octahedron's three equatorial square planes,
+  each containing four of its edges, to cut each cover tetrahedron back to the octant of its
+  base face. Each piece is a **face pyramid** (a tetrahedron, but not regular):
+  - 4 triangular faces: 1 equilateral base (60° · 60° · 60°) and 3 right-isosceles faces
+    (45° · 45° · 90°);
+  - 6 edges: 3 base edges of length `ℓ` and 3 lateral edges of length `ℓ/√2`, where `ℓ = 2⁻ⁿ`;
+  - volume `1/8` of the octahedron (half a cover tetrahedron).
+
+  The 8 face pyramids per octahedron meet at its centre and partition it with **no overlap**.
+  There are `32·6ⁿ` truncated cover tets, and total volume stays exactly the hull volume.
+- **Truncated cover — face-parallel hexagon midplanes:** cut each cover tetrahedron at the
+  midplane parallel to its base. Each octahedron has 4 such midplanes, each a regular hexagon
+  through 6 octahedron edge midpoints. The cut removes the small regular tetrahedron at the apex
+  (edge `ℓ/2`, volume 1/8 of the cover tetrahedron), leaving a **triangular frustum**:
+  - 5 faces: 2 equilateral triangular faces (base edge `ℓ`, cut face edge `ℓ/2`) and
+    3 congruent isosceles trapezoids (bases `ℓ` and `ℓ/2`, legs `ℓ/2`, angles 60° and 120° —
+    each half of a regular hexagon of side `ℓ/2`);
+  - 6 vertices and 9 edges: 3 base edges `ℓ`, 3 top edges `ℓ/2`, 3 lateral edges `ℓ/2`;
+  - volume `7/8` of a cover tetrahedron (`7/32` of the octahedron).
+
+  The 8 frusta per octahedron still contain the face pyramids and cover it completely, but they
+  overlap. Their extra overlapping volume is `3/4` of the full cover excess, fraction
+  `(12/23)(3/4)ⁿ` of the hull: 52.2% at depth 0, 39.1% at depth 1, 29.3% at depth 2,
+  22.0% at depth 3, and 16.5% at depth 4. There are `32·6ⁿ` frusta, and every face is either an
+  equilateral triangle (60°) or an isosceles trapezoid with angles 60° and 120°.
+
+  Both truncation views show the same `7 + 32(6ⁿ − 1)/5` base regular tetrahedra plus
+  `32·6ⁿ` truncated cover pieces.
 
 **23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
 is 23 tetrahedra, all of volume √2 / 12:
@@ -97,10 +126,14 @@ Their faces are equilateral and right isosceles (45° · 45° · 90°).
 - **Regular cells / 23-tet split** switches between the two decompositions.
 - **Refinement depth** (regular cells only) recursively refines the octahedra from depth 0
   (11 cells) to depth 4 (13,479 cells).
-- **Residual octahedra** (regular cells only) switches the final octahedra between **Octahedra**
-  (solid), **Voids** (ghost outlines), and **Cover tets** (8 overlapping regular tetrahedra per
-  octahedron). Stats, legend, and copy update with the selected view; Cover tets has overlapping
-  pieces but no irregular tetrahedra.
+- **Residual** (regular cells only) selects the view of the final octahedra: **Solid octahedra**,
+  **Empty voids**, **Cover tets** (8 overlapping regular tetrahedra per octahedron),
+  **Truncated: equator squares** (8 disjoint face pyramids per octahedron), or
+  **Truncated: hex midplanes** (8 overlapping triangular frusta per octahedron). Stats, legend,
+  and copy update with the selected view.
+- **Cover shader** (when a cover or truncated-cover view is active) switches the cover pieces
+  between **Solid**, **Glass**, **Fresnel rim**, **X-ray**, and **Hologram** transparent shaders.
+  The selected shader is also appended to the document title.
 - Drag to orbit, scroll to zoom, right-drag to pan.
 - **Explode** slider separates the cells radially; the model pulls in slightly as it opens so
   every cell stays in view.
