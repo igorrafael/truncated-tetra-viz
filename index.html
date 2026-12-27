@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <title>Truncated tetrahedron · 23-tetrahedron dissection</title>
+    <title>Truncated tetrahedron · 3D regular-cell dissection</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./style.css" />
     <script type="importmap">
@@ -15,30 +15,39 @@
       }
     </script>
   </head>
-  <body>
-    <canvas id="scene" aria-label="Interactive 3D model of a truncated tetrahedron split into 23 tetrahedra"></canvas>
+  <body data-mode="regular">
+    <canvas id="scene" aria-label="Interactive 3D model of a truncated tetrahedron decomposed into regular tetrahedra and octahedra"></canvas>
 
     <aside class="panel" aria-label="About this decomposition">
       <p class="eyebrow">Unit-edge truncated tetrahedron</p>
-      <h1>23 equal-volume tetrahedra</h1>
-      <p class="lede">
-        From a regular tetrahedron of edge 3: remove four corner tetrahedra, leave 7 tetrahedra and
-        4 octahedra, then split each octahedron along a long diagonal.
+      <h1 id="panelTitle">63 regular cells</h1>
+      <p class="lede" id="panelLede">
+        Why stop at irregular pieces? Keep the 7 unit tetrahedra and 4 unit octahedra, then refine
+        each octahedron into 8 half-size regular tetrahedra and 6 half-size regular octahedra.
       </p>
 
       <div class="stats" aria-label="Counts">
         <div class="stat">
-          <strong>7</strong>
-          <span>regular tetrahedra</span>
+          <strong id="statValue0">7</strong>
+          <span id="statLabel0">regular unit tetrahedra</span>
         </div>
         <div class="stat">
-          <strong>4</strong>
-          <span>octahedra → 16 tetrahedra</span>
+          <strong id="statValue1">32</strong>
+          <span id="statLabel1">small regular tetrahedra</span>
         </div>
         <div class="stat">
-          <strong>23</strong>
-          <span>equal-volume pieces</span>
+          <strong id="statValue2">24</strong>
+          <span id="statLabel2">small regular octahedra</span>
         </div>
+      </div>
+
+      <div class="mode-switch" role="group" aria-label="Cell decomposition">
+        <button id="modeRegular" type="button" class="mode-button active" aria-pressed="true">
+          Regular cells
+        </button>
+        <button id="modeSplit" type="button" class="mode-button" aria-pressed="false">
+          23-tet split
+        </button>
       </div>
 
       <div class="controls">
@@ -67,11 +76,24 @@
       </div>
 
       <div class="legend" aria-label="Color legend">
-        <div class="legend-row">
+        <div class="legend-row mode-regular">
           <span class="swatch" style="--swatch: #35c9b6"></span>
           <span>7 regular unit tetrahedra</span>
         </div>
-        <div class="legend-row">
+        <div class="legend-row mode-regular">
+          <span class="swatch-stack">
+            <i style="--swatch: #ffb347"></i>
+            <i style="--swatch: #ff6b6b"></i>
+            <i style="--swatch: #b18cff"></i>
+            <i style="--swatch: #f2d45c"></i>
+          </span>
+          <span>4 octahedra: 8 small tetrahedra + 6 small octahedra each</span>
+        </div>
+        <div class="legend-row mode-split">
+          <span class="swatch" style="--swatch: #35c9b6"></span>
+          <span>7 regular unit tetrahedra</span>
+        </div>
+        <div class="legend-row mode-split">
           <span class="swatch-stack">
             <i style="--swatch: #ffb347"></i>
             <i style="--swatch: #ff6b6b"></i>
@@ -82,9 +104,10 @@
         </div>
       </div>
 
-      <p class="note">
-        Each piece has volume <span class="math">√2 / 12</span>. The 16 split-octahedron pieces
-        have five unit edges and one edge of length <span class="math">√2</span>.
+      <p class="note" id="panelNote">
+        Every face is an equilateral triangle with 60° angles. All small cells have edge
+        <span class="math">1 / 2</span>, so this view has no irregular tetrahedra and no
+        <span class="math">√2</span> edges.
       </p>
     </aside>
 
@@ -132,9 +155,9 @@
         </div>
       </div>
 
-      <p class="triangle-note">
-        Each regular tetrahedron has 4 equilateral faces. Each split-octahedron tetrahedron has 2
-        equilateral and 2 right-isosceles faces.
+      <p class="triangle-note" id="triangleNote">
+        In regular-cell mode every face is equilateral (60°). The right-isosceles faces appear only
+        in the 23-tet split, when octahedra are cut along a long diagonal.
       </p>
     </aside>
 

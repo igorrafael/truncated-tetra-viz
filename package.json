@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Quick 3D visualization of a unit-edge truncated tetrahedron built from 23 tetrahedra.",
+  "description": "Interactive 3D visualization of a unit-edge truncated tetrahedron: 63 regular cells or 23 equal-volume tetrahedra.",
   "scripts": {
     "start": "python3 -m http.server 5173",
     "check": "node check.mjs"

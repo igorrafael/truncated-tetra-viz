@@ -1,7 +1,10 @@
-# Truncated tetrahedron → 23 tetrahedra
+# Truncated tetrahedron → regular cells & 23 tetrahedra
 
-A small, self-contained Three.js visualization of the unit-edge regular truncated tetrahedron
-dissected into 23 equal-volume tetrahedra.
+A small, self-contained Three.js visualization of the unit-edge regular truncated tetrahedron,
+shown two ways:
+
+- **Regular cells** (default): 63 cells, every cell a regular tetrahedron or a regular octahedron;
+- **23-tet split**: 23 equal-volume tetrahedra.
 
 ## Run
 
@@ -21,36 +24,49 @@ npm run check
 
 ## What is shown
 
-Start with a regular tetrahedron of edge 3 and subdivide it into unit-edge regular tetrahedra
-and octahedra. Removing the four corner unit tetrahedra leaves the unit-edge truncated
-tetrahedron, consisting of:
+Start with a regular tetrahedron of edge 3 in the tetrahedral–octahedral honeycomb: 11 unit
+tetrahedra and 4 unit octahedra. Removing the four corner unit tetrahedra leaves the unit-edge
+truncated tetrahedron, consisting of:
 
 - 7 regular unit tetrahedra;
 - 4 regular unit octahedra.
 
-Each octahedron is split into 4 tetrahedra along one of its three long diagonals. The result is
-23 tetrahedra, all of volume √2 / 12:
+**Regular cells:** refine each unit octahedron by joining edge midpoints through its centre. It
+splits into 8 half-size regular tetrahedra (one on each face) and 6 half-size regular octahedra
+(one at each vertex). The result is 63 regular cells:
+
+- 7 regular unit tetrahedra;
+- 32 small regular tetrahedra of edge 1/2;
+- 24 small regular octahedra of edge 1/2.
+
+Every face in this view is equilateral (60° · 60° · 60°).
+
+**23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
+is 23 tetrahedra, all of volume √2 / 12:
 
 - 7 regular unit tetrahedra;
 - 16 tetrahedra with five unit edges and one edge of length √2, grouped into four colors by the
   octahedron they came from.
 
+Their faces are equilateral and right isosceles (45° · 45° · 90°).
+
 ## Controls
 
+- **Regular cells / 23-tet split** switches between the two decompositions.
 - Drag to orbit, scroll to zoom, right-drag to pan.
-- **Explode** slider separates the 23 pieces radially; the model pulls in slightly as it opens so
-  every piece stays in view.
+- **Explode** slider separates the cells radially; the model pulls in slightly as it opens so
+  every cell stays in view.
 - **Show original hull** draws the 18 edges of the truncated tetrahedron.
 - **Auto-rotate** toggles slow turntable rotation.
 - The **Triangles & angles** panel shows the two triangle face shapes in the dissection:
-  equilateral (60°·60°·60°) and right isosceles (45°·45°·90°), with SVG angle diagrams.
+  equilateral (60° · 60° · 60°) and right isosceles (45° · 45° · 90°), with SVG angle diagrams.
 - On narrow screens the model sits between a compact top reference panel and a compact bottom
   control panel.
 
 ## Files
 
 - `geometry.js` — exact FCC-coordinate cell data and conversion to unit-edge display coordinates.
-- `main.js` — scene, lighting, piece meshes, controls, explode animation.
+- `main.js` — scene, lighting, cell meshes, controls, mode switch, explode animation.
 - `index.html`, `style.css` — UI, SVG angle diagrams, and responsive layout.
 - `check.mjs` — sanity check of counts, volumes, edge lengths, and containment.
 - `vendor/` — Three.js r188 (`three.module.js`, `three.core.js`, `OrbitControls.js`, license).

@@ -115,6 +115,49 @@ h1 {
   line-height: 1.35;
 }
 
+.mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 14px;
+  padding: 3px;
+  border: 1px solid rgba(180, 215, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.mode-switch .mode-button {
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  box-shadow: none;
+}
+
+.mode-switch .mode-button:hover {
+  border: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.mode-switch .mode-button.active {
+  background: rgba(53, 201, 182, 0.18);
+  color: #dffaf5;
+  box-shadow: inset 0 0 0 1px rgba(53, 201, 182, 0.32);
+}
+
+body[data-mode="regular"] .mode-split,
+body[data-mode="split"] .mode-regular {
+  display: none;
+}
+
+body[data-mode="regular"] .triangle-isosceles {
+  opacity: 0.42;
+  filter: saturate(0.55);
+}
+
 .controls {
   padding-top: 1px;
 }
@@ -316,6 +359,9 @@ input:focus-visible {
   border: 1px solid rgba(180, 215, 255, 0.11);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.03);
+  transition:
+    opacity 180ms ease,
+    filter 180ms ease;
 }
 
 .triangle-equilateral {
@@ -482,7 +528,16 @@ input:focus-visible {
   }
 
   .controls {
-    margin-top: 11px;
+    margin-top: 0;
+  }
+
+  .mode-switch {
+    margin-bottom: 10px;
+  }
+
+  .mode-switch .mode-button {
+    padding: 5px 6px;
+    font-size: 10.5px;
   }
 
   .slider-head {

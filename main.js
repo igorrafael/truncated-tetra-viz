@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
-import { PIECES, TRUNCATED_EDGES } from "./geometry.js";
+import { PIECES, REGULAR_CELLS, TRUNCATED_EDGES } from "./geometry.js";
 
 const REGULAR_COLOR = "#35c9b6";
 const OCTA_COLORS = ["#ffb347", "#ff6b6b", "#b18cff", "#f2d45c"];
@@ -10,6 +10,52 @@ const FOV = 40;
 const CAMERA_DIRECTION = new THREE.Vector3(2.85, 2.05, 3.35).normalize();
 const DESKTOP_DISTANCE = 5.6;
 const MOBILE_DISTANCE = 8.4;
+
+const TETRA_FACES = [
+  [0, 1, 2],
+  [0, 1, 3],
+  [0, 2, 3],
+  [1, 2, 3],
+];
+const OCTA_FACES = [
+  [0, 2, 4],
+  [0, 2, 5],
+  [0, 3, 4],
+  [0, 3, 5],
+  [1, 2, 4],
+  [1, 2, 5],
+  [1, 3, 4],
+  [1, 3, 5],
+];
+
+const MODE_COPY = {
+  regular: {
+    title: "63 regular cells",
+    lede: "Why stop at irregular pieces? Keep the 7 unit tetrahedra and 4 unit octahedra, then refine each octahedron into 8 half-size regular tetrahedra and 6 half-size regular octahedra.",
+    stats: [
+      ["7", "regular unit tetrahedra"],
+      ["32", "small regular tetrahedra"],
+      ["24", "small regular octahedra"],
+    ],
+    note: 'Every face is an equilateral triangle with 60° angles. All small cells have edge <span class="math">1 / 2</span>, so this view has no irregular tetrahedra and no <span class="math">√2</span> edges.',
+    triangleNote:
+      "In regular-cell mode every face is equilateral (60°). The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
+    documentTitle: "Truncated tetrahedron · 63 regular cells",
+  },
+  split: {
+    title: "23 equal-volume tetrahedra",
+    lede: "From a regular tetrahedron of edge 3: remove four corner tetrahedra, leave 7 tetrahedra and 4 octahedra, then split each octahedron along a long diagonal.",
+    stats: [
+      ["7", "regular tetrahedra"],
+      ["4", "octahedra → 16 tetrahedra"],
+      ["23", "equal-volume pieces"],
+    ],
+    note: 'Each piece has volume <span class="math">√2 / 12</span>. The 16 split-octahedron pieces have five unit edges and one edge of length <span class="math">√2</span>.',
+    triangleNote:
+      "Each regular tetrahedron has 4 equilateral faces. Each split-octahedron tetrahedron has 2 equilateral and 2 right-isosceles faces.",
+    documentTitle: "Truncated tetrahedron · 23-tetrahedron dissection",
+  },
+};
 
 const canvas = document.querySelector("#scene");
 const panel = document.querySelector(".panel");
@@ -61,18 +107,11 @@ scene.add(assembly);
 function centroidOf(vertices) {
   const centre = new THREE.Vector3();
   for (const vertex of vertices) centre.add(vertex);
-  return centre.multiplyScalar(0.25);
+  return centre.multiplyScalar(1 / vertices.length);
 }
 
-function makeTetrahedronGeometry(vertices) {
-  const centre = centroidOf(vertices);
+function makePolyhedronGeometry(vertices, faces, centre) {
   const positions = [];
-  const faces = [
-    [0, 1, 2],
-    [0, 1, 3],
-    [0, 2, 3],
-    [1, 2, 3],
-  ];
 
   for (const [ia, ib, ic] of faces) {
     const a = vertices[ia];
@@ -90,20 +129,28 @@ function makeTetrahedronGeometry(vertices) {
   return geometry;
 }
 
-function makeEdgeGeometry(vertices) {
+function makeEdgeGeometry(vertices, faces) {
   const positions = [];
-  for (let i = 0; i < vertices.length; i += 1) {
-    for (let j = i + 1; j < vertices.length; j += 1) {
+  const seen = new Set();
+
+  for (const face of faces) {
+    for (let i = 0; i < 3; i += 1) {
+      const ia = face[i];
+      const ib = face[(i + 1) % 3];
+      const key = ia < ib ? `${ia}-${ib}` : `${ib}-${ia}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       positions.push(
-        vertices[i].x,
-        vertices[i].y,
-        vertices[i].z,
-        vertices[j].x,
-        vertices[j].y,
-        vertices[j].z,
+        vertices[ia].x,
+        vertices[ia].y,
+        vertices[ia].z,
+        vertices[ib].x,
+        vertices[ib].y,
+        vertices[ib].z,
       );
     }
   }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   return geometry;
@@ -128,40 +175,56 @@ const edgeMaterialBase = {
   opacity: 0.72,
   depthWrite: false,
 };
+const edgeLineMaterial = new THREE.LineBasicMaterial(edgeMaterialBase);
 
-// For a vertex v of a piece with centroid c, its position after exploding by
+// For a vertex v of a cell with centroid c, its position after exploding by
 // amount a is v + (a * SPREAD) * c. Store coefficients of its squared radius
 // so we can keep the exploded model inside the free area without per-frame
 // vector allocations.
-const radiusTerms = [];
-const pieces = PIECES.map((piece) => {
-  const vertices = piece.vertices.map((vertex) => new THREE.Vector3(...vertex));
-  const centroid = centroidOf(vertices);
-  for (const vertex of vertices) {
-    radiusTerms.push([vertex.lengthSq(), vertex.dot(centroid), centroid.lengthSq()]);
+function buildCellSet(cells) {
+  const wrapper = new THREE.Group();
+  const entries = [];
+  const radiusTerms = [];
+
+  for (const cell of cells) {
+    const vertices = cell.vertices.map((vertex) => new THREE.Vector3(...vertex));
+    const centroid = centroidOf(vertices);
+    for (const vertex of vertices) {
+      radiusTerms.push([vertex.lengthSq(), vertex.dot(centroid), centroid.lengthSq()]);
+    }
+
+    const isOctahedron = cell.kind === "small-octa";
+    const faces = isOctahedron ? OCTA_FACES : TETRA_FACES;
+    const baseColor =
+      cell.kind === "regular" ? REGULAR_COLOR : OCTA_COLORS[cell.group % OCTA_COLORS.length];
+    const color = new THREE.Color(baseColor);
+    if (isOctahedron) color.multiplyScalar(0.78);
+
+    const material = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.56,
+      metalness: 0.04,
+      flatShading: true,
+    });
+
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(makePolyhedronGeometry(vertices, faces, centroid), material));
+    group.add(new THREE.LineSegments(makeEdgeGeometry(vertices, faces), edgeLineMaterial));
+    wrapper.add(group);
+    entries.push({ group, centroid });
   }
 
-  const color =
-    piece.kind === "regular" ? REGULAR_COLOR : OCTA_COLORS[piece.group % OCTA_COLORS.length];
-  const group = new THREE.Group();
+  assembly.add(wrapper);
+  return { wrapper, entries, radiusTerms };
+}
 
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.56,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  group.add(new THREE.Mesh(makeTetrahedronGeometry(vertices), material));
-  group.add(
-    new THREE.LineSegments(
-      makeEdgeGeometry(vertices),
-      new THREE.LineBasicMaterial(edgeMaterialBase),
-    ),
-  );
-
-  assembly.add(group);
-  return { group, centroid };
-});
+const cellSets = {
+  regular: buildCellSet(REGULAR_CELLS),
+  split: buildCellSet(PIECES),
+};
+let activeMode = "regular";
+cellSets.regular.wrapper.visible = true;
+cellSets.split.wrapper.visible = false;
 
 const outline = new THREE.LineSegments(
   makeOutlineGeometry(TRUNCATED_EDGES),
@@ -174,6 +237,14 @@ const outline = new THREE.LineSegments(
 );
 assembly.add(outline);
 
+const panelTitle = document.querySelector("#panelTitle");
+const panelLede = document.querySelector("#panelLede");
+const panelNote = document.querySelector("#panelNote");
+const triangleNote = document.querySelector("#triangleNote");
+const statValues = [0, 1, 2].map((index) => document.querySelector(`#statValue${index}`));
+const statLabels = [0, 1, 2].map((index) => document.querySelector(`#statLabel${index}`));
+const modeRegularButton = document.querySelector("#modeRegular");
+const modeSplitButton = document.querySelector("#modeSplit");
 const explodeInput = document.querySelector("#explode");
 const explodeValue = document.querySelector("#explodeValue");
 const assembleButton = document.querySelector("#assemble");
@@ -188,11 +259,11 @@ let lastAppliedExplode = -1;
 let fitRadius = 2;
 let compactLayout = window.innerWidth <= 1020;
 
-function maxRadius(amount) {
+function maxRadius(amount, terms) {
   const factor = amount * SPREAD;
   const factor2 = factor * factor;
   let maxSquared = 0;
-  for (const [vv, vc, cc] of radiusTerms) {
+  for (const [vv, vc, cc] of terms) {
     const radiusSquared = vv + 2 * factor * vc + factor2 * cc;
     if (radiusSquared > maxSquared) maxSquared = radiusSquared;
   }
@@ -202,13 +273,14 @@ function maxRadius(amount) {
 function applyExplode(amount) {
   if (Math.abs(amount - lastAppliedExplode) < 1e-5) return;
   lastAppliedExplode = amount;
+  const activeSet = cellSets[activeMode];
   const spread = amount * SPREAD;
-  for (const piece of pieces) {
-    piece.group.position.copy(piece.centroid).multiplyScalar(spread);
+  for (const cell of activeSet.entries) {
+    cell.group.position.copy(cell.centroid).multiplyScalar(spread);
   }
-  // Pull the assembly in slightly at large explode values so all 23 pieces
-  // remain visible in the space beside (or above) the panel.
-  assembly.scale.setScalar(Math.min(1, fitRadius / maxRadius(amount)));
+  // Pull the assembly in slightly at large explode values so all cells remain
+  // visible in the space between (or outside) the panels.
+  assembly.scale.setScalar(Math.min(1, fitRadius / maxRadius(amount, activeSet.radiusTerms)));
 }
 
 function updateLayout(resetOrientation = false) {
@@ -267,11 +339,40 @@ function updateLayout(resetOrientation = false) {
   lastAppliedExplode = -1;
 }
 
+function setMode(mode) {
+  if (!cellSets[mode]) return;
+  activeMode = mode;
+  cellSets.regular.wrapper.visible = mode === "regular";
+  cellSets.split.wrapper.visible = mode === "split";
+  document.body.dataset.mode = mode;
+
+  modeRegularButton.classList.toggle("active", mode === "regular");
+  modeRegularButton.setAttribute("aria-pressed", String(mode === "regular"));
+  modeSplitButton.classList.toggle("active", mode === "split");
+  modeSplitButton.setAttribute("aria-pressed", String(mode === "split"));
+
+  const copy = MODE_COPY[mode];
+  panelTitle.textContent = copy.title;
+  panelLede.textContent = copy.lede;
+  panelNote.innerHTML = copy.note;
+  triangleNote.textContent = copy.triangleNote;
+  document.title = copy.documentTitle;
+  copy.stats.forEach(([value, label], index) => {
+    statValues[index].textContent = value;
+    statLabels[index].textContent = label;
+  });
+
+  updateLayout();
+}
+
 function setExplodeTarget(value, syncSlider = true) {
   explodeTarget = THREE.MathUtils.clamp(value, 0, 1);
   if (syncSlider) explodeInput.value = Math.round(explodeTarget * 100);
   explodeValue.textContent = `${Math.round(explodeTarget * 100)}%`;
 }
+
+modeRegularButton.addEventListener("click", () => setMode("regular"));
+modeSplitButton.addEventListener("click", () => setMode("split"));
 
 explodeInput.addEventListener("input", () => {
   setExplodeTarget(Number(explodeInput.value) / 100, false);
@@ -308,6 +409,7 @@ function animate() {
   renderer.render(scene, camera);
 }
 
+setMode(activeMode);
 updateLayout(true);
 applyExplode(explodeCurrent);
 renderer.setAnimationLoop(animate);

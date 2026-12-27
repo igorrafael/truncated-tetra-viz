@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import {
   OCTA_CENTRES,
   PIECES,
+  REGULAR_CELLS,
   REGULAR_TETRAHEDRA,
   TRUNCATED_EDGES,
+  refineOctahedron,
   splitOctahedron,
 } from "./geometry.js";
 
@@ -70,4 +72,72 @@ for (const centre of OCTA_CENTRES) {
   }
 }
 
-console.log("geometry ok: 23 equal-volume tetrahedra; 7 regular + 16 split-octahedron pieces");
+// Regular-cell refinement: every octahedron splits into 8 regular small
+// tetrahedra and 6 regular small octahedra, all of edge 1/2.
+assert.equal(REGULAR_CELLS.length, 63);
+assert.equal(REGULAR_CELLS.filter((cell) => cell.kind === "regular").length, 7);
+assert.equal(REGULAR_CELLS.filter((cell) => cell.kind === "small-tet").length, 32);
+assert.equal(REGULAR_CELLS.filter((cell) => cell.kind === "small-octa").length, 24);
+
+const octaFaces = [
+  [0, 2, 4],
+  [0, 2, 5],
+  [0, 3, 4],
+  [0, 3, 5],
+  [1, 2, 4],
+  [1, 2, 5],
+  [1, 3, 4],
+  [1, 3, 5],
+];
+
+function octahedronVolume(vertices) {
+  const centre = [0, 1, 2].map((axis) => vertices.reduce((sum, v) => sum + v[axis], 0) / 6);
+  return octaFaces.reduce(
+    (sum, [ia, ib, ic]) => sum + signedVolume([centre, vertices[ia], vertices[ib], vertices[ic]]),
+    0,
+  );
+}
+
+const smallTetVolume = Math.SQRT2 / 96;
+const smallOctaVolume = Math.SQRT2 / 24;
+let regularCellVolume = 0;
+
+for (const cell of REGULAR_CELLS) {
+  const pairDistances = [];
+  for (let i = 0; i < cell.vertices.length; i += 1) {
+    for (let j = i + 1; j < cell.vertices.length; j += 1) {
+      pairDistances.push(length(cell.vertices[i], cell.vertices[j]));
+    }
+  }
+  pairDistances.sort((a, b) => a - b);
+
+  if (cell.kind === "regular") {
+    for (const edge of pairDistances) assert.ok(Math.abs(edge - 1) < 1e-12);
+    regularCellVolume += signedVolume(cell.vertices);
+  } else if (cell.kind === "small-tet") {
+    for (const edge of pairDistances) assert.ok(Math.abs(edge - 0.5) < 1e-12);
+    regularCellVolume += signedVolume(cell.vertices);
+  } else {
+    assert.equal(pairDistances.length, 15);
+    for (const edge of pairDistances.slice(0, 12)) assert.ok(Math.abs(edge - 0.5) < 1e-12);
+    for (const diagonal of pairDistances.slice(12)) {
+      assert.ok(Math.abs(diagonal - Math.SQRT1_2) < 1e-12);
+    }
+    regularCellVolume += octahedronVolume(cell.vertices);
+  }
+}
+
+assert.ok(Math.abs(regularCellVolume - (23 * Math.SQRT2) / 12) < 1e-12);
+
+for (const centre of OCTA_CENTRES) {
+  const refined = refineOctahedron(centre);
+  assert.equal(refined.filter((cell) => cell.kind === "small-tet").length, 8);
+  assert.equal(refined.filter((cell) => cell.kind === "small-octa").length, 6);
+  for (const cell of refined) {
+    for (const vertex of cell.vertices) assert.ok(insideTruncatedTetrahedron(vertex));
+  }
+}
+
+console.log(
+  "geometry ok: 23 split tetrahedra; regular refinement has 7 unit tets + 32 small tets + 24 small octas",
+);
