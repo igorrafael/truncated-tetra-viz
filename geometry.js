@@ -16,6 +16,27 @@
 //   regular tetrahedra built on its faces, covering it completely.
 
 const SQRT2 = Math.SQRT2;
+const HULL_PLANES = [
+  { normal: [1, 1, 1], min: 2, max: 6 },
+  { normal: [1, 1, -1], min: 0, max: 4 },
+  { normal: [1, -1, 1], min: 0, max: 4 },
+  { normal: [-1, 1, 1], min: 0, max: 4 },
+];
+
+/** Whether a triangular face lies on the outer boundary of the truncated tetrahedron (FCC coords). */
+function isExposedHullFace(vertices) {
+  const eps = 1e-9;
+  return HULL_PLANES.some(({ normal, min, max }) => {
+    const values = vertices.map(
+      (vertex) =>
+        normal[0] * vertex[0] + normal[1] * vertex[1] + normal[2] * vertex[2],
+    );
+    return (
+      values.every((value) => Math.abs(value - min) < eps) ||
+      values.every((value) => Math.abs(value - max) < eps)
+    );
+  });
+}
 
 /** Convert an FCC point into the unit-edge, origin-centred display coordinates. */
 export function toUnit([x, y, z]) {
@@ -224,9 +245,14 @@ export function truncatedCoverOctahedron([cx, cy, cz], radius = 1, cut = "equato
  * the bases tile the whole octahedron surface.
  *
  * Returned vertices are in FCC coordinates. Each piece is `{ vertices,
- * regular }`.
+ * regular }`. With `{ exposedOnly: true }`, only faces lying on the outer
+ * hull of the truncated tetrahedron generate shell pieces.
  */
-export function shellOctahedron([cx, cy, cz], radius = 1, { truncated = false } = {}) {
+export function shellOctahedron(
+  [cx, cy, cz],
+  radius = 1,
+  { truncated = false, exposedOnly = false } = {},
+) {
   const pieces = [];
   const mid = (a, b) => a.map((value, axis) => (value + b[axis]) / 2);
 
@@ -236,6 +262,8 @@ export function shellOctahedron([cx, cy, cz], radius = 1, { truncated = false } 
         const bx = [cx + sx * radius, cy, cz];
         const by = [cx, cy + sy * radius, cz];
         const bz = [cx, cy, cz + sz * radius];
+        if (exposedOnly && !isExposedHullFace([bx, by, bz])) continue;
+
         const mxy = mid(bx, by);
         const mxz = mid(bx, bz);
         const myz = mid(by, bz);
@@ -373,11 +401,12 @@ export function refineOctahedron([cx, cy, cz], radius = 1) {
  * midplanes, yielding eight disjoint regular tetrahedra of half the octahedron
  * edge (kind "cull-tet", level = depth + 1).
  *
- * With `{ shell: "overlap" | "truncated" }`, each final octahedron is replaced
- * by the 32-tetrahedron surface shell (see `shellOctahedron`): kind
- * "shell-tet" for the overlapping regular shell, or kind "shell-trunc-tet"
- * for the disjoint truncated shell (8 regular central + 24 irregular corner
- * tetrahedra per octahedron).
+ * With `{ shell: "overlap" | "truncated" }`, only faces of the final octahedra
+ * that lie on the outer hull generate the 4-tetrahedron surface shell (see
+ * `shellOctahedron` with `exposedOnly: true`): kind "shell-tet" for the
+ * overlapping regular shell, or kind "shell-trunc-tet" for the disjoint
+ * truncated shell (1 regular central + 3 irregular corner tetrahedra per
+ * exposed octahedron face).
  */
 export function regularCells(
   depth = 1,
@@ -426,6 +455,7 @@ export function regularCells(
     if (shell) {
       for (const piece of shellOctahedron(octa.centre, octa.radius, {
         truncated: shell === "truncated",
+        exposedOnly: true,
       })) {
         cells.push({
           kind: shell === "truncated" ? "shell-trunc-tet" : "shell-tet",

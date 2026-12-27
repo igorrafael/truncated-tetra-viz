@@ -301,6 +301,16 @@ for (const piece of shellTruncPieces) {
   for (const vertex of piece.vertices) assert.ok(insideTruncatedTetrahedron(vertex));
 }
 
+const shellExposed = shellOctahedron(coverCentre, 1, { exposedOnly: true });
+assert.equal(shellExposed.length, 16);
+const shellTruncExposed = shellOctahedron(coverCentre, 1, {
+  truncated: true,
+  exposedOnly: true,
+});
+assert.equal(shellTruncExposed.length, 16);
+assert.equal(shellTruncExposed.filter((piece) => piece.regular).length, 4);
+assert.equal(shellTruncExposed.filter((piece) => !piece.regular).length, 12);
+
 const depthCounts = [];
 const coverDepthCounts = [];
 const truncatedDepthCounts = [];
@@ -522,8 +532,12 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
   const emptyVolume = 12 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
   assert.ok(Math.abs(cullVolume - (hullVolume - emptyVolume)) < 1e-9);
 
-  // Surface-shell views: 32 half-edge tetrahedra per residual octahedron.
-  const expectedShell = 32 * expectedOctas;
+  // Surface-shell views: only exposed outer-hull octahedron faces generate
+  // the 4 half-edge tetrahedra of the shell. There are 16 * 3^depth exposed
+  // faces: 64 * 3^depth shell pieces.
+  const exposedFaces = 16 * 3 ** depth;
+  const expectedShell = 4 * exposedFaces;
+  const shellEdge = 2 ** -(depth + 1);
   const shellCells = regularCells(depth, { shell: "overlap" });
   assert.equal(shellCells.filter((cell) => cell.kind === "regular").length, 7);
   assert.equal(shellCells.filter((cell) => cell.kind === "tet").length, expectedRefinedTets);
@@ -543,10 +557,12 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
   for (let group = 0; group < 4; group += 1) {
     assert.equal(
       shellCells.filter((cell) => cell.kind === "shell-tet" && cell.group === group).length,
-      32 * 6 ** depth,
+      16 * 3 ** depth,
     );
   }
-  assert.ok(Math.abs(shellVolume - hullVolume) < 1e-9);
+  const baseVolume = hullVolume - 16 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
+  const expectedShellVolume = expectedShell * TETRA_VOLUME_PER_EDGE_CUBED * shellEdge ** 3;
+  assert.ok(Math.abs(shellVolume - (baseVolume + expectedShellVolume)) < 1e-9);
 
   const shellTruncCells = regularCells(depth, { shell: "truncated" });
   assert.equal(shellTruncCells.filter((cell) => cell.kind === "regular").length, 7);
@@ -586,16 +602,16 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
       assert.ok(insideTruncatedTetrahedron(toFCC(vertex), 1e-9));
     }
   }
-  assert.equal(truncCentral, 8 * expectedOctas);
-  assert.equal(truncCorner, 24 * expectedOctas);
+  assert.equal(truncCentral, exposedFaces);
+  assert.equal(truncCorner, 3 * exposedFaces);
   for (let group = 0; group < 4; group += 1) {
     const groupCells = shellTruncCells.filter(
       (cell) => cell.kind === "shell-trunc-tet" && cell.group === group,
     );
-    assert.equal(groupCells.length, 32 * 6 ** depth);
+    assert.equal(groupCells.length, 16 * 3 ** depth);
   }
-  const shellTruncShellVolume = (56 / 5) * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
-  const baseVolume = hullVolume - 16 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
+  const shellTruncShellVolume =
+    (14 / 5) * exposedFaces * TETRA_VOLUME_PER_EDGE_CUBED * shellEdge ** 3;
   assert.ok(Math.abs(shellTruncVolume - (baseVolume + shellTruncShellVolume)) < 1e-9);
 }
 
