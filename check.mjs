@@ -250,9 +250,25 @@ for (const piece of hexPieces) {
   for (const vertex of piece.vertices) assert.ok(insideTruncatedTetrahedron(vertex));
 }
 
+// Culling against all four hexagon midplanes leaves 8 disjoint regular
+// tetrahedra of edge 1/2: the octahedron centre plus the three edge midpoints
+// of each face.
+const cullPieces = truncatedCoverOctahedron(coverCentre, 1, "cullHex");
+assert.equal(cullPieces.length, 8);
+for (const piece of cullPieces) {
+  assert.equal(piece.vertices.length, 4);
+  const display = piece.vertices.map(toUnit);
+  const distances = pairDistances(display);
+  assert.equal(distances.length, 6);
+  for (const value of distances) assert.ok(Math.abs(value - 0.5) < 1e-12);
+  assert.ok(Math.abs(signedVolume(display) - Math.SQRT2 / 96) < 1e-12);
+  for (const vertex of piece.vertices) assert.ok(insideTruncatedTetrahedron(vertex));
+}
+
 const depthCounts = [];
 const coverDepthCounts = [];
 const truncatedDepthCounts = [];
+const culledDepthCounts = [];
 const MAX_TEST_DEPTH = 4;
 const TETRA_VOLUME_PER_EDGE_CUBED = Math.SQRT2 / 12;
 const hullVolume = (23 * Math.SQRT2) / 12;
@@ -433,11 +449,46 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
   }
   const hexOverlapVolume = 12 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
   assert.ok(Math.abs(hexVolume - (hullVolume + hexOverlapVolume)) < 1e-9);
+
+  // All four hexagon midplanes cull each cover tetrahedron to 8 disjoint
+  // half-edge regular tetrahedra per residual octahedron. The remaining 3/4
+  // of each octahedron is empty (six half-edge octahedral gaps).
+  const cullCells = regularCells(depth, { truncate: "cullHex" });
+  assert.equal(cullCells.filter((cell) => cell.kind === "regular").length, 7);
+  assert.equal(cullCells.filter((cell) => cell.kind === "tet").length, expectedRefinedTets);
+  assert.equal(cullCells.filter((cell) => cell.kind === "octa").length, 0);
+  assert.equal(cullCells.filter((cell) => cell.kind === "cull-tet").length, expectedTruncatedPieces);
+  assert.equal(cullCells.length, 7 + expectedRefinedTets + expectedTruncatedPieces);
+  culledDepthCounts.push(cullCells.length);
+
+  let cullVolume = 0;
+  for (const cell of cullCells) {
+    const cellVolume = checkRegularCell(cell);
+    const edge = 2 ** -cell.level;
+    const expected = TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3;
+    assert.ok(Math.abs(cellVolume - expected) < 1e-15);
+    cullVolume += cellVolume;
+    if (cell.kind === "cull-tet") {
+      assert.equal(cell.level, depth + 1);
+      assert.ok(Number.isInteger(cell.group) && cell.group >= 0 && cell.group < 4);
+    }
+    for (const vertex of cell.vertices) {
+      assert.ok(insideTruncatedTetrahedron(toFCC(vertex), 1e-9));
+    }
+  }
+  for (let group = 0; group < 4; group += 1) {
+    assert.equal(
+      cullCells.filter((cell) => cell.kind === "cull-tet" && cell.group === group).length,
+      8 * 6 ** depth,
+    );
+  }
+  const emptyVolume = 12 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
+  assert.ok(Math.abs(cullVolume - (hullVolume - emptyVolume)) < 1e-9);
 }
 
 assert.equal(REGULAR_CELLS.length, 63);
 assert.equal(depthCounts[1], 63);
 
 console.log(
-  `geometry ok: 23 split tetrahedra; regular refinement depths 0..${MAX_TEST_DEPTH}: ${depthCounts.join(", ")} cells; covered depths 0..${MAX_TEST_DEPTH}: ${coverDepthCounts.join(", ")} tetrahedra; truncated cover depths 0..${MAX_TEST_DEPTH}: ${truncatedDepthCounts.join(", ")} cells`,
+  `geometry ok: 23 split tetrahedra; regular refinement depths 0..${MAX_TEST_DEPTH}: ${depthCounts.join(", ")} cells; covered depths 0..${MAX_TEST_DEPTH}: ${coverDepthCounts.join(", ")} tetrahedra; truncated cover depths 0..${MAX_TEST_DEPTH}: ${truncatedDepthCounts.join(", ")} cells; culled cover depths 0..${MAX_TEST_DEPTH}: ${culledDepthCounts.join(", ")} regular tetrahedra`,
 );

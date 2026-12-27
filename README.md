@@ -8,8 +8,9 @@ shown two ways:
 - **Regular cells** (default): 63 regular cells at refinement depth 1; the depth slider
   recursively refines the octahedra through depth 4 (up to 13,479 cells), and residual
   octahedra can be shown solid, left as ghost voids, covered by 8 overlapping regular
-  tetrahedra each, or replaced by two kinds of truncated cover pieces (equatorial face pyramids
-  or hex-midplane triangular frusta);
+  tetrahedra each, replaced by two kinds of truncated cover pieces (equatorial face pyramids
+  or hex-midplane triangular frusta), or culled by all four hex midplanes to 8 disjoint
+  half-edge regular tetrahedra each;
 - **23-tet split**: 23 equal-volume tetrahedra.
 
 ## Run
@@ -111,6 +112,20 @@ Every face in this view is equilateral (60° · 60° · 60°) at every depth.
 
   Both truncation views show the same `7 + 32(6ⁿ − 1)/5` base regular tetrahedra plus
   `32·6ⁿ` truncated cover pieces.
+- **Culled — all hex midplanes:** cull each cover tetrahedron against **all four** face-parallel
+  hexagon midplanes, keeping the half-space containing its base face. The retained part is
+  exactly a **regular tetrahedron of edge `ℓ/2`**, with vertices at the octahedron centre and
+  the three edge midpoints of one face. The 8 retained tetrahedra per octahedron are disjoint:
+  - 8 regular tetrahedra of edge `ℓ/2` (equilateral faces, 60°);
+  - volume `1/4` of the octahedron (`1/32` each);
+  - the other `3/4` of each residual octahedron is left empty as six half-edge octahedral gaps.
+
+  This is exactly the tetrahedral half of one further regular-refinement step: at depth `n`
+  the view shows the `8` small half-edge regular tetrahedra per residual octahedron without
+  the `6` half-edge octahedra. There are `32·6ⁿ` culled tetrahedra—so total displayed pieces are
+  `7 + 32(6ⁿ − 1)/5 + 32·6ⁿ`: 39, 231, 1,383, 8,295, 49,767 at depths 0–4—and all displayed
+  pieces are regular tetrahedra. The empty fraction of the hull is `(12/23)(3/4)ⁿ`: 52.2%,
+  39.1%, 29.3%, 22.0%, 16.5% at depths 0–4.
 
 **23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
 is 23 tetrahedra, all of volume √2 / 12:
@@ -128,9 +143,10 @@ Their faces are equilateral and right isosceles (45° · 45° · 90°).
   (11 cells) to depth 4 (13,479 cells).
 - **Residual** (regular cells only) selects the view of the final octahedra: **Solid octahedra**,
   **Empty voids**, **Cover tets** (8 overlapping regular tetrahedra per octahedron),
-  **Truncated: equator squares** (8 disjoint face pyramids per octahedron), or
-  **Truncated: hex midplanes** (8 overlapping triangular frusta per octahedron). Stats, legend,
-  and copy update with the selected view.
+  **Truncated: equator squares** (8 disjoint face pyramids per octahedron),
+  **Truncated: hex midplanes** (8 overlapping triangular frusta per octahedron), or
+  **Culled: all hex midplanes** (8 disjoint half-edge regular tetrahedra per octahedron; the
+  other 3/4 is left empty). Stats, legend, and copy update with the selected view.
 - **Cover shader** (when a cover or truncated-cover view is active) switches the cover pieces
   between **Solid**, **Glass**, **Fresnel rim**, **X-ray**, and **Hologram** transparent shaders.
   The selected shader is also appended to the document title.

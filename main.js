@@ -47,7 +47,8 @@ function visualKey(cell) {
   if (
     cell.kind === "cover-tet" ||
     cell.kind === "trunc-tet" ||
-    cell.kind === "trunc-frustum"
+    cell.kind === "trunc-frustum" ||
+    cell.kind === "cull-tet"
   ) {
     return "cover";
   }
@@ -80,16 +81,45 @@ function regularCopy(depth, cells, residualMode = "octa") {
   let coverTets = 0;
   let truncTets = 0;
   let truncFrusta = 0;
+  let cullTets = 0;
   for (const cell of cells) {
     if (cell.kind === "octa") octas += 1;
     else if (cell.kind === "tet") refinedTets += 1;
     else if (cell.kind === "cover-tet") coverTets += 1;
     else if (cell.kind === "trunc-tet") truncTets += 1;
     else if (cell.kind === "trunc-frustum") truncFrusta += 1;
+    else if (cell.kind === "cull-tet") cullTets += 1;
   }
   const baseTets = unitTets + refinedTets;
-  const sourceOctas = octas || (coverTets || truncTets || truncFrusta) / 8;
+  const sourceOctas =
+    octas || (coverTets || truncTets || truncFrusta || cullTets) / 8;
   const denominator = 2 ** depth;
+
+  if (residualMode === "cullHex") {
+    const total = cells.length;
+    const emptyPercent = ((12 / 23) * (3 / 4) ** depth * 100).toFixed(1);
+    const filledPercent = (
+      (1 - (12 / 23) * (3 / 4) ** depth) *
+      100
+    ).toFixed(1);
+    const smallEdge = `1 / ${2 * denominator}`;
+    return {
+      title: `${formatCount(total)} regular tetrahedra`,
+      lede: "Cull each cover tet against all four hexagon midplanes. Each octahedron leaves 8 disjoint half-edge regular tetrahedra.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(cullTets), "culled regular cover tetrahedra"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: the 7 unit tetrahedra plus ${formatCount(cullTets)} culled regular cover tetrahedra (edge <span class="math">${smallEdge}</span>) fill ${filledPercent}% of the hull; the other ${emptyPercent}% is empty as 6 half-edge octahedral gaps per octahedron.`
+          : `All four hexagon midplanes cull each cover tet to 8 disjoint regular tetrahedra of edge <span class="math">${smallEdge}</span> (${formatCount(cullTets)} pieces). They fill ${filledPercent}% of the hull; the other ${emptyPercent}% is empty as 6 half-edge octahedral gaps per residual octahedron.`,
+      triangleNote:
+        "All displayed pieces are regular tetrahedra, so every face is equilateral (60° · 60° · 60°). The right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover, where octahedra are cut by planes.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(total)} regular tetrahedra with all-midplane culled cover (depth ${depth})`,
+    };
+  }
 
   if (residualMode === "truncEquator") {
     const total = cells.length;
@@ -228,8 +258,14 @@ const RESIDUAL_MODES = new Set([
   "cover",
   "truncEquator",
   "truncHex",
+  "cullHex",
 ]);
-const COVER_RESIDUAL_MODES = new Set(["cover", "truncEquator", "truncHex"]);
+const COVER_RESIDUAL_MODES = new Set([
+  "cover",
+  "truncEquator",
+  "truncHex",
+  "cullHex",
+]);
 const residualSelect = document.querySelector("#residualMode");
 const coverShaderSelect = document.querySelector("#coverShader");
 function isCoverResidual(mode = residualMode) {
@@ -694,7 +730,9 @@ function getRegularSet(depth, residual = "octa") {
           ? "equator"
           : residual === "truncHex"
             ? "hex"
-            : null,
+            : residual === "cullHex"
+              ? "cullHex"
+              : null,
     });
     set = buildCellSet(cells);
     if (isCoverResidual(residual)) {

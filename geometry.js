@@ -156,10 +156,18 @@ const FRUSTUM_EDGES = [
  * equilateral triangular faces and three isosceles trapezoids. The eight
  * frusta still overlap inside the octahedron.
  *
+ * `cut = "cullHex"` culls each cover tetrahedron against all four
+ * face-parallel hexagon midplanes, keeping the side of each plane that
+ * contains the base-face centroid. Each result is a regular tetrahedron of
+ * half the octahedron edge: its vertices are the octahedron centre and the
+ * three edge midpoints of one octahedron face. The eight pieces are disjoint,
+ * fill 1/4 of the octahedron, and leave six half-edge octahedral gaps.
+ *
  * Returned vertices are in FCC coordinates.
  */
 export function truncatedCoverOctahedron([cx, cy, cz], radius = 1, cut = "equator") {
   const pieces = [];
+  const mid = (a, b) => a.map((value, axis) => (value + b[axis]) / 2);
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
       for (const sz of [-1, 1]) {
@@ -172,12 +180,23 @@ export function truncatedCoverOctahedron([cx, cy, cz], radius = 1, cut = "equato
           continue;
         }
 
+        if (cut === "cullHex") {
+          pieces.push({
+            vertices: [
+              [cx, cy, cz],
+              mid(bx, by),
+              mid(bx, bz),
+              mid(by, bz),
+            ],
+          });
+          continue;
+        }
+
         const apex = [
           cx - (sx * radius) / 3,
           cy - (sy * radius) / 3,
           cz - (sz * radius) / 3,
         ];
-        const mid = (a, b) => a.map((value, axis) => (value + b[axis]) / 2);
         pieces.push({
           vertices: [bx, by, bz, mid(bx, apex), mid(by, apex), mid(bz, apex)],
           faces: FRUSTUM_FACES,
@@ -263,10 +282,13 @@ export function refineOctahedron([cx, cy, cz], radius = 1) {
  * built on its faces. They stay inside the octahedron, overlap each other, and
  * cover it completely.
  *
- * With `{ truncate: "equator" | "hex" }`, those cover tetrahedra are truncated
- * instead: "equator" yields eight disjoint face-pyramid tetrahedra per
- * octahedron (kind "trunc-tet"), and "hex" yields eight overlapping triangular
- * frusta (kind "trunc-frustum") cut at the face-parallel hexagon midplane.
+ * With `{ truncate: "equator" | "hex" | "cullHex" }`, those cover tetrahedra
+ * are truncated instead: "equator" yields eight disjoint face-pyramid
+ * tetrahedra per octahedron (kind "trunc-tet"); "hex" yields eight overlapping
+ * triangular frusta (kind "trunc-frustum") cut at the face-parallel hexagon
+ * midplane; and "cullHex" culls all cover tetrahedra against all four hexagon
+ * midplanes, yielding eight disjoint regular tetrahedra of half the octahedron
+ * edge (kind "cull-tet", level = depth + 1).
  */
 export function regularCells(
   depth = 1,
@@ -315,9 +337,14 @@ export function regularCells(
     if (truncate) {
       for (const piece of truncatedCoverOctahedron(octa.centre, octa.radius, truncate)) {
         const cell = {
-          kind: truncate === "equator" ? "trunc-tet" : "trunc-frustum",
+          kind:
+            truncate === "equator"
+              ? "trunc-tet"
+              : truncate === "cullHex"
+                ? "cull-tet"
+                : "trunc-frustum",
           group: octa.group,
-          level: octa.level,
+          level: truncate === "cullHex" ? octa.level + 1 : octa.level,
           vertices: piece.vertices.map(toUnit),
         };
         if (piece.faces) cell.faces = piece.faces;
