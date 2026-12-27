@@ -9,8 +9,9 @@ shown two ways:
   recursively refines the octahedra through depth 4 (up to 13,479 cells), and residual
   octahedra can be shown solid, left as ghost voids, covered by 8 overlapping regular
   tetrahedra each, replaced by two kinds of truncated cover pieces (equatorial face pyramids
-  or hex-midplane triangular frusta), or culled by all four hex midplanes to 8 disjoint
-  half-edge regular tetrahedra each;
+  or hex-midplane triangular frusta), culled by all four hex midplanes to 8 disjoint half-edge
+  regular tetrahedra each, or replaced by a 32-tetrahedron continuous surface shell (either
+  overlapping regular shell tetrahedra or truncated no-overlap shell pieces);
 - **23-tet split**: 23 equal-volume tetrahedra.
 
 ## Run
@@ -126,6 +127,29 @@ Every face in this view is equilateral (60° · 60° · 60°) at every depth.
   `7 + 32(6ⁿ − 1)/5 + 32·6ⁿ`: 39, 231, 1,383, 8,295, 49,767 at depths 0–4—and all displayed
   pieces are regular tetrahedra. The empty fraction of the hull is `(12/23)(3/4)ⁿ`: 52.2%,
   39.1%, 29.3%, 22.0%, 16.5% at depths 0–4.
+- **Shell — with overlaps:** subdivide every residual octahedron face into 4 equilateral
+  half-size triangles (edge `s = ℓ/2`) using its edge midpoints, and erect an inward regular
+  tetrahedron of edge `s` on each. Each octahedron gets `4 × 8 = 32` regular shell tetrahedra.
+  Their bases tile the whole octahedron surface continuously; the pieces overlap across
+  octahedron edges and leave the interior hollow. There are `32` shell pieces per parent
+  octahedron, i.e. `128·6ⁿ` at depth `n`. Total displayed pieces (`7 + 32(6ⁿ − 1)/5 + 128·6ⁿ`)
+  are 135, 807, 4,839, 29,031, 174,183 at depths 0–4; every piece is regular with equilateral
+  faces (60°).
+- **Shell — truncated (no overlaps):** cut the same 32 shell tetrahedra back to the octant of
+  their face using the octahedron's three equatorial square planes. The bases still tile the
+  surface continuously, but all 32 pieces now have disjoint interiors:
+  - **8 central shell tetrahedra** per octahedron remain regular tetrahedra of edge `s = ℓ/2`
+    (volume `1/32` of the octahedron);
+  - **24 corner shell tetrahedra** become irregular tetrahedra, 3 per face. Each keeps the
+    equilateral base of edge `s` and has 3 lateral edges: one of length `3√2/5 · s` and two of
+    length `√13/5 · s`. Its side faces are non-equilateral: two faces have sides
+    `(s, 3√2/5·s, √13/5·s)` with angles approximately `78.69°, 45°, 56.31°`, and one has sides
+    `(s, √13/5·s, √13/5·s)` with angles approximately `87.80°, 46.10°, 46.10°`. Its volume is
+    `3/5` of a regular shell tetrahedron (`3/160` of the octahedron).
+
+  The truncated shell fills `7/10` of each residual octahedron (`8/32 + 24·3/160`) and leaves
+  the rest hollow; there are `128·6ⁿ` truncated shell pieces and the same total piece counts as
+  the overlapping shell view. Only the 8 central pieces per octahedron are fully equilateral.
 
 **23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
 is 23 tetrahedra, all of volume √2 / 12:
@@ -144,9 +168,13 @@ Their faces are equilateral and right isosceles (45° · 45° · 90°).
 - **Residual** (regular cells only) selects the view of the final octahedra: **Solid octahedra**,
   **Empty voids**, **Cover tets** (8 overlapping regular tetrahedra per octahedron),
   **Truncated: equator squares** (8 disjoint face pyramids per octahedron),
-  **Truncated: hex midplanes** (8 overlapping triangular frusta per octahedron), or
+  **Truncated: hex midplanes** (8 overlapping triangular frusta per octahedron),
   **Culled: all hex midplanes** (8 disjoint half-edge regular tetrahedra per octahedron; the
-  other 3/4 is left empty). Stats, legend, and copy update with the selected view.
+  other 3/4 is left empty), **Shell: with overlaps** (32 regular half-edge tetrahedra per
+  octahedron on its 4-per-face subdivisions, overlapping across octahedron edges), or
+  **Shell: truncated** (the same 32 shell pieces clipped to face octants: 8 regular central +
+  24 irregular corner tetrahedra, disjoint and hollow inside). Stats, legend, and copy update
+  with the selected view.
 - **Cover shader** (when a cover or truncated-cover view is active) switches the cover pieces
   between **Solid**, **Glass**, **Fresnel rim**, **X-ray**, and **Hologram** transparent shaders.
   The selected shader is also appended to the document title.

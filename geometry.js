@@ -209,6 +209,89 @@ export function truncatedCoverOctahedron([cx, cy, cz], radius = 1, cut = "equato
 }
 
 /**
+ * Build the 32-tetrahedron shell on one regular octahedron's surface.
+ *
+ * Each of the 8 octahedron faces is split into 4 half-size equilateral
+ * triangles by its edge midpoints. A regular tetrahedron of edge length
+ * `radius / 2` (display edge) is built inward on each small triangle:
+ * 8 central triangles plus 24 corner triangles.
+ *
+ * With `{ truncated: false }` all 32 are regular and overlap across
+ * octahedron edges. With `{ truncated: true }` each corner tetrahedron is cut
+ * back to the octant of its face by the octahedron's equatorial square planes
+ * (the central 8 are unchanged). The corner pieces remain tetrahedra but
+ * become irregular, and the 32 pieces have disjoint interiors. In both cases
+ * the bases tile the whole octahedron surface.
+ *
+ * Returned vertices are in FCC coordinates. Each piece is `{ vertices,
+ * regular }`.
+ */
+export function shellOctahedron([cx, cy, cz], radius = 1, { truncated = false } = {}) {
+  const pieces = [];
+  const mid = (a, b) => a.map((value, axis) => (value + b[axis]) / 2);
+
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const bx = [cx + sx * radius, cy, cz];
+        const by = [cx, cy + sy * radius, cz];
+        const bz = [cx, cy, cz + sz * radius];
+        const mxy = mid(bx, by);
+        const mxz = mid(bx, bz);
+        const myz = mid(by, bz);
+
+        pieces.push({
+          vertices: [[cx, cy, cz], mxy, mxz, myz],
+          regular: true,
+        });
+
+        const corners = [
+          {
+            base: [bx, mxy, mxz],
+            apex: [
+              cx + (sx * radius) / 3,
+              cy - (sy * radius) / 6,
+              cz - (sz * radius) / 6,
+            ],
+            trunc: [cx + (sx * 2 * radius) / 5, cy, cz],
+          },
+          {
+            base: [by, mxy, myz],
+            apex: [
+              cx - (sx * radius) / 6,
+              cy + (sy * radius) / 3,
+              cz - (sz * radius) / 6,
+            ],
+            trunc: [cx, cy + (sy * 2 * radius) / 5, cz],
+          },
+          {
+            base: [bz, mxz, myz],
+            apex: [
+              cx - (sx * radius) / 6,
+              cy - (sy * radius) / 6,
+              cz + (sz * radius) / 3,
+            ],
+            trunc: [cx, cy, cz + (sz * 2 * radius) / 5],
+          },
+        ];
+
+        for (const corner of corners) {
+          pieces.push({
+            vertices: [
+              ...corner.base,
+              truncated ? corner.trunc : corner.apex,
+            ],
+            regular: !truncated,
+          });
+        }
+      }
+    }
+  }
+
+  return pieces;
+}
+
+/**
  * Refine one regular octahedron into regular cells of half the edge length.
  *
  * `centre` is in FCC coordinates and `radius` is its half-diagonal in FCC
@@ -289,10 +372,16 @@ export function refineOctahedron([cx, cy, cz], radius = 1) {
  * midplane; and "cullHex" culls all cover tetrahedra against all four hexagon
  * midplanes, yielding eight disjoint regular tetrahedra of half the octahedron
  * edge (kind "cull-tet", level = depth + 1).
+ *
+ * With `{ shell: "overlap" | "truncated" }`, each final octahedron is replaced
+ * by the 32-tetrahedron surface shell (see `shellOctahedron`): kind
+ * "shell-tet" for the overlapping regular shell, or kind "shell-trunc-tet"
+ * for the disjoint truncated shell (8 regular central + 24 irregular corner
+ * tetrahedra per octahedron).
  */
 export function regularCells(
   depth = 1,
-  { coverOctas = false, truncate = null } = {},
+  { coverOctas = false, truncate = null, shell = null } = {},
 ) {
   const cells = REGULAR_TETRAHEDRA.map((vertices, index) => ({
     kind: "regular",
@@ -334,7 +423,18 @@ export function regularCells(
   }
 
   for (const octa of octas) {
-    if (truncate) {
+    if (shell) {
+      for (const piece of shellOctahedron(octa.centre, octa.radius, {
+        truncated: shell === "truncated",
+      })) {
+        cells.push({
+          kind: shell === "truncated" ? "shell-trunc-tet" : "shell-tet",
+          group: octa.group,
+          level: octa.level + 1,
+          vertices: piece.vertices.map(toUnit),
+        });
+      }
+    } else if (truncate) {
       for (const piece of truncatedCoverOctahedron(octa.centre, octa.radius, truncate)) {
         const cell = {
           kind:

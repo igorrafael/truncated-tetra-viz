@@ -48,7 +48,9 @@ function visualKey(cell) {
     cell.kind === "cover-tet" ||
     cell.kind === "trunc-tet" ||
     cell.kind === "trunc-frustum" ||
-    cell.kind === "cull-tet"
+    cell.kind === "cull-tet" ||
+    cell.kind === "shell-tet" ||
+    cell.kind === "shell-trunc-tet"
   ) {
     return "cover";
   }
@@ -82,6 +84,8 @@ function regularCopy(depth, cells, residualMode = "octa") {
   let truncTets = 0;
   let truncFrusta = 0;
   let cullTets = 0;
+  let shellTets = 0;
+  let shellTruncTets = 0;
   for (const cell of cells) {
     if (cell.kind === "octa") octas += 1;
     else if (cell.kind === "tet") refinedTets += 1;
@@ -89,11 +93,56 @@ function regularCopy(depth, cells, residualMode = "octa") {
     else if (cell.kind === "trunc-tet") truncTets += 1;
     else if (cell.kind === "trunc-frustum") truncFrusta += 1;
     else if (cell.kind === "cull-tet") cullTets += 1;
+    else if (cell.kind === "shell-tet") shellTets += 1;
+    else if (cell.kind === "shell-trunc-tet") shellTruncTets += 1;
   }
   const baseTets = unitTets + refinedTets;
   const sourceOctas =
-    octas || (coverTets || truncTets || truncFrusta || cullTets) / 8;
+    octas ||
+    (shellTets || shellTruncTets) / 32 ||
+    (coverTets || truncTets || truncFrusta || cullTets) / 8;
   const denominator = 2 ** depth;
+
+  if (residualMode === "shellOverlap") {
+    const total = cells.length;
+    const shellEdge = `1 / ${2 * denominator}`;
+    return {
+      title: `${formatCount(total)} regular tetrahedra`,
+      lede: "Erect a regular tetrahedron on each of the 4 half-size triangles of every residual octahedron face: 32 per octahedron. Bases tile the surface; the shell overlaps across octahedron edges.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(shellTets), "equilateral shell tetrahedra"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: the 7 unit tetrahedra plus ${formatCount(shellTets)} shell tets (32 per octahedron) cover every face continuously. They overlap across octahedron edges and leave the interior hollow; every shell piece is regular (60°).`
+          : `At depth ${depth}, 32 half-edge shell tets (edge <span class="math">${shellEdge}</span>) stand on the half-size face triangles of the ${formatCount(sourceOctas)} residual octahedra. The shell covers the surface continuously, overlaps across edges, and is hollow inside; every piece is regular (60°).`,
+      triangleNote:
+        "All displayed pieces are regular tetrahedra, so every face is equilateral (60° · 60° · 60°). The right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover, where octahedra are cut by planes.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(total)} regular tetrahedra with overlapping shell (depth ${depth})`,
+    };
+  }
+
+  if (residualMode === "shellTrunc") {
+    const total = cells.length;
+    return {
+      title: `${formatCount(total)} tetrahedra`,
+      lede: "Truncate the 32 shell tetrahedra to their face octants with the three equatorial square planes: no overlaps, same continuous surface cover, but the 24 corner pieces become irregular tetrahedra.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(shellTruncTets), "truncated shell tetrahedra"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: the 7 unit tetrahedra plus ${formatCount(shellTruncTets)} truncated shell tetrahedra cover the surface continuously with no overlaps. Each octahedron has 8 regular central shell tets + 24 irregular corner shell tets; the interior remains hollow.`
+          : `At depth ${depth}: 32 half-edge shell tets per residual octahedron (8 regular centre + 24 irregular corner), with no overlaps. The surface stays continuously covered; the interior is hollow; only the centre tets stay equilateral.`,
+      triangleNote:
+        "The 8 central shell tets per octahedron are regular (all faces equilateral, 60°). The 24 corner shell tets have equilateral bases (60°) but irregular side faces, so the truncated shell is not perfectly equilateral. Right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(total)} tetrahedra with truncated shell (depth ${depth})`,
+    };
+  }
 
   if (residualMode === "cullHex") {
     const total = cells.length;
@@ -259,12 +308,16 @@ const RESIDUAL_MODES = new Set([
   "truncEquator",
   "truncHex",
   "cullHex",
+  "shellOverlap",
+  "shellTrunc",
 ]);
 const COVER_RESIDUAL_MODES = new Set([
   "cover",
   "truncEquator",
   "truncHex",
   "cullHex",
+  "shellOverlap",
+  "shellTrunc",
 ]);
 const residualSelect = document.querySelector("#residualMode");
 const coverShaderSelect = document.querySelector("#coverShader");
@@ -733,6 +786,12 @@ function getRegularSet(depth, residual = "octa") {
             : residual === "cullHex"
               ? "cullHex"
               : null,
+      shell:
+        residual === "shellOverlap"
+          ? "overlap"
+          : residual === "shellTrunc"
+            ? "truncated"
+            : null,
     });
     set = buildCellSet(cells);
     if (isCoverResidual(residual)) {
