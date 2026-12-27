@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { PIECES, TRUNCATED_EDGES, regularCells } from "./geometry.js";
 
-const REGULAR_COLOR = "#35c9b6";
-const OCTA_COLORS = ["#ffb347", "#ff6b6b", "#b18cff", "#f2d45c"];
+const TETRA_COLOR = "#35c9b6";
+const OCTA_COLOR = "#ffb347";
+const SPLIT_COLORS = ["#ffb347", "#ff6b6b", "#b18cff", "#f2d45c"];
 const EDGE_COLOR = "#071018";
 const SPREAD = 2.4;
 const FOV = 40;
@@ -29,18 +30,19 @@ const OCTA_FACES = [
   [1, 3, 5],
 ];
 
-// One material per color class: the 7 unit tetrahedra, refined tetrahedra by
-// original octahedron, and (darker) octahedra by original octahedron.
-const COLOR_BY_KEY = new Map([["regular", new THREE.Color(REGULAR_COLOR)]]);
-OCTA_COLORS.forEach((hex, group) => {
-  COLOR_BY_KEY.set(`tet-${group}`, new THREE.Color(hex));
-  COLOR_BY_KEY.set(`octa-${group}`, new THREE.Color(hex).multiplyScalar(0.78));
-});
+// Regular mode colors by shape: every regular tetrahedron (the 7 unit ones and
+// all refined ones) is teal, every regular octahedron is amber. The 23-tet
+// split keeps its four source-octahedron colors.
+const COLOR_BY_KEY = new Map([
+  ["tet", new THREE.Color(TETRA_COLOR)],
+  ["octa", new THREE.Color(OCTA_COLOR)],
+  ...SPLIT_COLORS.map((hex, group) => [`split-${group}`, new THREE.Color(hex)]),
+]);
 
 function visualKey(cell) {
-  if (cell.kind === "regular") return "regular";
-  const group = cell.group % OCTA_COLORS.length;
-  return cell.kind === "octa" ? `octa-${group}` : `tet-${group}`;
+  if (cell.kind === "octa") return "octa";
+  if (cell.kind === "split") return `split-${cell.group % SPLIT_COLORS.length}`;
+  return "tet";
 }
 
 const SPLIT_COPY = {
@@ -79,10 +81,6 @@ function regularCopy(depth, cells) {
       depth === 0
         ? 'No refinement yet: just the 7 unit tetrahedra and 4 unit octahedra. Every face is an equilateral triangle with 60° angles.'
         : `Every face is an equilateral triangle with 60° angles. At depth ${depth} the octahedra have edge <span class="math">1 / ${denominator}</span>${depth > 1 ? `, and refined tetrahedra have edges <span class="math">1 / 2</span> through <span class="math">1 / ${denominator}</span>` : ""}. No irregular tetrahedra and no <span class="math">√2</span> edges.`,
-    legend:
-      depth === 0
-        ? "4 regular unit octahedra (one color each)"
-        : "refined tetrahedra + octahedra from the 4 original octahedra",
     triangleNote:
       "Every face is equilateral (60°) at every refinement depth. The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
     documentTitle: `Truncated tetrahedron · ${formatCount(total)} regular cells (depth ${depth})`,
@@ -96,7 +94,6 @@ const panelTitle = document.querySelector("#panelTitle");
 const panelLede = document.querySelector("#panelLede");
 const panelNote = document.querySelector("#panelNote");
 const triangleNote = document.querySelector("#triangleNote");
-const legendRefined = document.querySelector("#legendRefined");
 const statValues = [0, 1, 2].map((index) => document.querySelector(`#statValue${index}`));
 const statLabels = [0, 1, 2].map((index) => document.querySelector(`#statLabel${index}`));
 const modeRegularButton = document.querySelector("#modeRegular");
@@ -422,7 +419,6 @@ function applyCopy(copy) {
   panelLede.textContent = copy.lede;
   panelNote.innerHTML = copy.note;
   triangleNote.textContent = copy.triangleNote;
-  if (copy.legend !== undefined) legendRefined.textContent = copy.legend;
   document.title = copy.documentTitle;
   copy.stats.forEach(([value, label], index) => {
     statValues[index].textContent = value;
