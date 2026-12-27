@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Truncated tetrahedron · 23-tetrahedron dissection</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="Interactive 3D model of a truncated tetrahedron split into 23 tetrahedra"></canvas>
+
+    <aside class="panel" aria-label="About this decomposition">
+      <p class="eyebrow">Unit-edge truncated tetrahedron</p>
+      <h1>23 equal-volume tetrahedra</h1>
+      <p class="lede">
+        From a regular tetrahedron of edge 3: remove four corner tetrahedra, leave 7 tetrahedra and
+        4 octahedra, then split each octahedron along a long diagonal.
+      </p>
+
+      <div class="stats" aria-label="Counts">
+        <div class="stat">
+          <strong>7</strong>
+          <span>regular tetrahedra</span>
+        </div>
+        <div class="stat">
+          <strong>4</strong>
+          <span>octahedra → 16 tetrahedra</span>
+        </div>
+        <div class="stat">
+          <strong>23</strong>
+          <span>equal-volume pieces</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="slider-head">
+          <label for="explode">Explode</label>
+          <output id="explodeValue" for="explode">30%</output>
+        </div>
+        <input id="explode" type="range" min="0" max="100" step="1" value="30" />
+
+        <div class="buttons">
+          <button id="assemble" type="button">Assemble</button>
+          <button id="explodeAll" type="button">Explode</button>
+          <button id="resetView" type="button" class="ghost">Reset view</button>
+        </div>
+
+        <div class="checks">
+          <label class="check">
+            <input id="outline" type="checkbox" checked />
+            <span>Show original hull</span>
+          </label>
+          <label class="check">
+            <input id="autoRotate" type="checkbox" checked />
+            <span>Auto-rotate</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="legend" aria-label="Color legend">
+        <div class="legend-row">
+          <span class="swatch" style="--swatch: #35c9b6"></span>
+          <span>7 regular unit tetrahedra</span>
+        </div>
+        <div class="legend-row">
+          <span class="swatch-stack">
+            <i style="--swatch: #ffb347"></i>
+            <i style="--swatch: #ff6b6b"></i>
+            <i style="--swatch: #b18cff"></i>
+            <i style="--swatch: #f2d45c"></i>
+          </span>
+          <span>4 octahedra, each split into 4 tetrahedra</span>
+        </div>
+      </div>
+
+      <p class="note">
+        Each piece has volume <span class="math">√2 / 12</span>. The 16 split-octahedron pieces
+        have five unit edges and one edge of length <span class="math">√2</span>.
+      </p>
+    </aside>
+
+    <aside class="triangle-panel" aria-label="Triangle shapes and their angles">
+      <p class="eyebrow">Triangle faces</p>
+      <h2>Triangles &amp; angles</h2>
+
+      <div class="triangle-grid">
+        <div class="triangle-card triangle-equilateral">
+          <svg viewBox="0 0 160 120" role="img" aria-label="Equilateral triangle with three 60 degree angles">
+            <path class="tri-fill" d="M80 14 L28 104 L132 104 Z" />
+            <path class="tri-arc" d="M90 31.3 A20 20 0 0 1 70 31.3" />
+            <path class="tri-arc" d="M38 86.7 A20 20 0 0 1 48 104" />
+            <path class="tri-arc" d="M112 104 A20 20 0 0 1 122 86.7" />
+            <g class="tri-labels">
+              <text x="80" y="54" text-anchor="middle">60°</text>
+              <text x="60" y="84" text-anchor="middle">60°</text>
+              <text x="100" y="84" text-anchor="middle">60°</text>
+            </g>
+          </svg>
+          <div class="triangle-info">
+            <strong>Equilateral</strong>
+            <span class="triangle-angles">60° · 60° · 60°</span>
+            <small>sides 1 · 1 · 1</small>
+          </div>
+        </div>
+
+        <div class="triangle-card triangle-isosceles">
+          <svg viewBox="0 0 160 120" role="img" aria-label="Right isosceles triangle with angles 45, 90 and 45 degrees">
+            <path class="tri-fill" d="M36 16 L36 104 L124 104 Z" />
+            <path class="tri-arc" d="M48.7 28.7 A18 18 0 0 1 36 34" />
+            <path class="tri-arc" d="M36 86 A18 18 0 0 1 54 104" />
+            <path class="tri-arc" d="M106 104 A18 18 0 0 1 111.3 91.3" />
+            <g class="tri-labels">
+              <text x="49" y="49" text-anchor="middle">45°</text>
+              <text x="60" y="84" text-anchor="middle">90°</text>
+              <text x="92" y="96" text-anchor="middle">45°</text>
+            </g>
+          </svg>
+          <div class="triangle-info">
+            <strong>Right isosceles</strong>
+            <span class="triangle-angles">45° · 45° · 90°</span>
+            <small>sides 1 · 1 · √2</small>
+          </div>
+        </div>
+      </div>
+
+      <p class="triangle-note">
+        Each regular tetrahedron has 4 equilateral faces. Each split-octahedron tetrahedron has 2
+        equilateral and 2 right-isosceles faces.
+      </p>
+    </aside>
+
+    <div class="hint" aria-hidden="true">drag to orbit · scroll to zoom · right-drag to pan</div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,589 @@
+:root {
+  color-scheme: dark;
+  --bg-0: #050a11;
+  --bg-1: #0e1a29;
+  --panel: rgba(9, 16, 25, 0.8);
+  --panel-line: rgba(170, 210, 255, 0.16);
+  --text: #edf3f9;
+  --muted: #9bafc2;
+  --dim: #75889a;
+  --accent: #35c9b6;
+  --font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(900px 650px at 72% 36%, rgba(44, 108, 143, 0.32), transparent 65%),
+    radial-gradient(700px 520px at 88% 85%, rgba(129, 72, 48, 0.2), transparent 70%),
+    linear-gradient(145deg, var(--bg-1), var(--bg-0) 58%);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  touch-action: none;
+}
+
+.panel {
+  position: fixed;
+  top: 22px;
+  left: 22px;
+  width: min(372px, calc(100vw - 44px));
+  max-height: calc(100vh - 44px);
+  overflow: auto;
+  padding: 21px 22px 20px;
+  border: 1px solid var(--panel-line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow:
+    0 22px 60px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(16px) saturate(115%);
+  -webkit-backdrop-filter: blur(16px) saturate(115%);
+  scrollbar-width: thin;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(26px, 3.2vw, 33px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+}
+
+.lede {
+  margin: 15px 0 17px;
+  color: var(--muted);
+  font-size: 12.8px;
+  line-height: 1.55;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.stat {
+  min-height: 76px;
+  padding: 10px 8px 9px;
+  border: 1px solid rgba(180, 215, 255, 0.11);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.stat strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #f5f9fc;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.stat span {
+  display: block;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.controls {
+  padding-top: 1px;
+}
+
+.slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.slider-head output {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 20px;
+  margin: 0 0 12px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 13px;
+}
+
+button {
+  padding: 7px 11px;
+  border: 1px solid rgba(139, 228, 214, 0.32);
+  border-radius: 8px;
+  background: rgba(53, 201, 182, 0.14);
+  color: #dffaf5;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    transform 120ms ease;
+}
+
+button:hover {
+  border-color: rgba(139, 228, 214, 0.58);
+  background: rgba(53, 201, 182, 0.24);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button.ghost {
+  border-color: rgba(180, 215, 255, 0.16);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--muted);
+}
+
+button.ghost:hover {
+  border-color: rgba(180, 215, 255, 0.32);
+  background: rgba(255, 255, 255, 0.075);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.checks {
+  display: grid;
+  gap: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 7px 0;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.legend {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(180, 215, 255, 0.11);
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.swatch,
+.swatch-stack i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  border-radius: 3px;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.swatch-stack {
+  display: inline-flex;
+  width: 36px;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.swatch-stack i {
+  width: 7px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.note {
+  margin: 14px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid rgba(180, 215, 255, 0.11);
+  color: var(--dim);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.math {
+  color: #c6d8e8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.94em;
+  white-space: nowrap;
+}
+
+.triangle-panel {
+  position: fixed;
+  top: 22px;
+  right: 22px;
+  width: 288px;
+  max-height: calc(100vh - 44px);
+  overflow: auto;
+  padding: 18px 16px 16px;
+  border: 1px solid var(--panel-line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow:
+    0 22px 60px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(16px) saturate(115%);
+  -webkit-backdrop-filter: blur(16px) saturate(115%);
+  scrollbar-width: thin;
+}
+
+.triangle-panel .eyebrow {
+  margin-bottom: 6px;
+}
+
+.triangle-panel h2 {
+  margin: 0 0 13px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.triangle-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.triangle-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 5px;
+  border: 1px solid rgba(180, 215, 255, 0.11);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.triangle-equilateral {
+  --tri: #35c9b6;
+}
+
+.triangle-isosceles {
+  --tri: #ffb347;
+}
+
+.triangle-card svg {
+  width: 124px;
+  height: 93px;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.tri-fill {
+  fill: var(--tri);
+  fill-opacity: 0.13;
+  stroke: var(--tri);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+.tri-arc {
+  fill: none;
+  stroke: var(--tri);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.tri-labels text {
+  fill: #dbe7f2;
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.triangle-info {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.triangle-info strong {
+  color: #eef6fd;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.triangle-angles {
+  color: var(--tri);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.triangle-info small {
+  color: var(--dim);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.triangle-note {
+  margin: 13px 0 0;
+  padding-top: 11px;
+  border-top: 1px solid rgba(180, 215, 255, 0.11);
+  color: var(--dim);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.hint {
+  position: fixed;
+  right: 20px;
+  bottom: 16px;
+  color: rgba(196, 216, 234, 0.46);
+  font-size: 11px;
+  letter-spacing: 0.015em;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (min-width: 1021px) and (max-width: 1180px) {
+  .panel {
+    width: 318px;
+    padding: 18px 18px 17px;
+  }
+
+  .triangle-panel {
+    width: 252px;
+    padding: 15px 13px 14px;
+  }
+
+  .triangle-panel h2 {
+    font-size: 18px;
+  }
+
+  .triangle-card {
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .triangle-card svg {
+    width: 104px;
+    height: 78px;
+  }
+
+  .tri-labels text {
+    font-size: 14.5px;
+  }
+
+  .triangle-info strong {
+    font-size: 11px;
+  }
+
+  .triangle-angles {
+    font-size: 10px;
+  }
+
+  .triangle-info small {
+    font-size: 9.5px;
+  }
+
+  .triangle-note {
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .panel {
+    top: auto;
+    right: auto;
+    bottom: 10px;
+    left: 50%;
+    width: min(390px, calc(100vw - 20px));
+    max-height: 52vh;
+    padding: 14px 16px 13px;
+    border-radius: 15px;
+    transform: translateX(-50%);
+  }
+
+  .eyebrow {
+    margin-bottom: 6px;
+    font-size: 9.5px;
+  }
+
+  h1 {
+    font-size: 23px;
+    line-height: 1.05;
+  }
+
+  .lede,
+  .stats,
+  .legend,
+  .note,
+  .hint {
+    display: none;
+  }
+
+  .controls {
+    margin-top: 11px;
+  }
+
+  .slider-head {
+    margin-bottom: 4px;
+  }
+
+  input[type="range"] {
+    margin-bottom: 9px;
+  }
+
+  .buttons {
+    margin-bottom: 8px;
+  }
+
+  .checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+  }
+
+  .check {
+    margin: 3px 0;
+    font-size: 11.5px;
+  }
+
+  .triangle-panel {
+    top: 10px;
+    right: auto;
+    bottom: auto;
+    left: 50%;
+    width: min(520px, calc(100vw - 20px));
+    max-height: none;
+    overflow: visible;
+    padding: 12px 14px 13px;
+    border-radius: 15px;
+    transform: translateX(-50%);
+  }
+
+  .triangle-panel .eyebrow {
+    display: none;
+  }
+
+  .triangle-panel h2 {
+    margin: 0 0 9px;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+
+  .triangle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .triangle-card {
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 6px 8px;
+    text-align: center;
+  }
+
+  .triangle-card svg {
+    width: 112px;
+    height: 84px;
+  }
+
+  .tri-labels text {
+    font-size: 14px;
+  }
+
+  .triangle-info {
+    justify-items: center;
+    gap: 2px;
+  }
+
+  .triangle-info strong {
+    font-size: 11.5px;
+  }
+
+  .triangle-angles {
+    font-size: 11px;
+  }
+
+  .triangle-note {
+    display: none;
+  }
+}
+
+@media (min-width: 560px) and (max-width: 1020px) {
+  .triangle-card {
+    flex-direction: row;
+    gap: 7px;
+    padding: 6px 8px;
+    text-align: left;
+  }
+
+  .triangle-card svg {
+    width: 108px;
+    height: 81px;
+  }
+
+  .triangle-info {
+    justify-items: start;
+  }
+}

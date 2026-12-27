@@ -1,0 +1,11 @@
+{
+  "name": "truncated-tetra-viz",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Quick 3D visualization of a unit-edge truncated tetrahedron built from 23 tetrahedra.",
+  "scripts": {
+    "start": "python3 -m http.server 5173",
+    "check": "node check.mjs"
+  }
+}
