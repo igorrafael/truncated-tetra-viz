@@ -1,5 +1,7 @@
 # Truncated tetrahedron → regular cells & 23 tetrahedra
 
+Live: <https://igorrafael.github.io/truncated-tetra-viz/>
+
 A small, self-contained Three.js visualization of the unit-edge regular truncated tetrahedron,
 shown two ways:
 
