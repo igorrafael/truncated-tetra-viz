@@ -15,7 +15,7 @@
       }
     </script>
   </head>
-  <body data-mode="regular">
+  <body data-mode="regular" data-voids="off">
     <canvas id="scene" aria-label="Interactive 3D model of a truncated tetrahedron decomposed into regular tetrahedra and octahedra"></canvas>
 
     <aside class="panel" aria-label="About this decomposition">
@@ -76,6 +76,10 @@
             <input id="outline" type="checkbox" checked />
             <span>Show original hull</span>
           </label>
+          <label class="check voids-control">
+            <input id="leaveVoids" type="checkbox" />
+            <span>Leave octahedral voids</span>
+          </label>
           <label class="check">
             <input id="autoRotate" type="checkbox" checked />
             <span>Auto-rotate</span>
@@ -88,9 +92,13 @@
           <span class="swatch" style="--swatch: #35c9b6"></span>
           <span>regular tetrahedra</span>
         </div>
-        <div class="legend-row mode-regular">
+        <div class="legend-row mode-regular voids-off">
           <span class="swatch" style="--swatch: #ffb347"></span>
           <span>regular octahedra</span>
+        </div>
+        <div class="legend-row mode-regular voids-on">
+          <span class="swatch swatch-ghost" style="--swatch: #ffb347"></span>
+          <span>empty octahedral voids (ghost outlines)</span>
         </div>
         <div class="legend-row mode-split">
           <span class="swatch" style="--swatch: #35c9b6"></span>

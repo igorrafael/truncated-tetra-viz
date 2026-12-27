@@ -55,6 +55,12 @@ the same way, halving its edge length:
 
 Every face in this view is equilateral (60° · 60° · 60°) at every depth.
 
+**Leaving octahedral voids:** instead of drawing the residual octahedra, they can be left
+empty and shown as amber ghost outlines. Only regular tetrahedra remain filled: after depth *n*,
+`7 + 32(6ⁿ − 1)/5` tetrahedra are drawn and `4·6ⁿ` octahedral voids remain, with void volume
+fraction `(16/23)(3/4)ⁿ` (69.6% at depth 0, 22.0% at depth 4). There are no overlaps—kept
+tetrahedra and voids share only boundary faces, edges, and vertices.
+
 **23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
 is 23 tetrahedra, all of volume √2 / 12:
 
@@ -69,6 +75,8 @@ Their faces are equilateral and right isosceles (45° · 45° · 90°).
 - **Regular cells / 23-tet split** switches between the two decompositions.
 - **Refinement depth** (regular cells only) recursively refines the octahedra from depth 0
   (11 cells) to depth 4 (13,479 cells).
+- **Leave octahedral voids** (regular cells only) empties the residual octahedra and draws them
+  as ghost outlines; stats, volume fill, and legend update accordingly.
 - Drag to orbit, scroll to zoom, right-drag to pan.
 - **Explode** slider separates the cells radially; the model pulls in slightly as it opens so
   every cell stays in view.

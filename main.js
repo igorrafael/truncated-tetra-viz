@@ -63,12 +63,39 @@ function formatCount(value) {
   return value.toLocaleString("en-US");
 }
 
-function regularCopy(depth, cells) {
+function regularCopy(depth, cells, leaveVoids = false) {
   const total = cells.length;
   const unitTets = 7;
   const octas = cells.reduce((count, cell) => count + (cell.kind === "octa" ? 1 : 0), 0);
   const refinedTets = total - unitTets - octas;
+  const tetrahedra = unitTets + refinedTets;
   const denominator = 2 ** depth;
+
+  if (leaveVoids) {
+    // Each octahedron has four times the volume of a tetrahedron of equal edge.
+    // Residual octahedra at depth n have edge 2^-n, so their total volume is
+    // 16 * (3/4)^n in unit-tetrahedron volumes; the hull has volume 23.
+    const voidUnits = 16 * (3 / 4) ** depth;
+    const filledPercent = (((23 - voidUnits) / 23) * 100).toFixed(1);
+    const voidPercent = ((voidUnits / 23) * 100).toFixed(1);
+    return {
+      title: `${formatCount(tetrahedra)} tetrahedra`,
+      lede: "Leave the remaining octahedra empty. Only regular tetrahedra are drawn; the gaps appear as ghost outlines.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(octas), "empty octahedral voids"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: the 7 unit tetrahedra fill ${filledPercent}% of the hull, and the 4 octahedra are left empty as ghost outlines (${voidPercent}% void). Every face is equilateral (60°).`
+          : `The ${formatCount(tetrahedra)} tetrahedra fill ${filledPercent}% of the hull; the ${formatCount(octas)} empty octahedra are shown as ghost outlines (${voidPercent}% void). At depth ${depth} edges are${depth > 1 ? ` <span class="math">1 / 2</span> through` : ""} <span class="math">1 / ${denominator}</span>; every face is equilateral (60°) with no <span class="math">√2</span> edges.`,
+      triangleNote:
+        "Every face of the remaining tetrahedra is equilateral (60°) at every refinement depth. The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(tetrahedra)} tetrahedra + ${formatCount(octas)} voids (depth ${depth})`,
+    };
+  }
+
   return {
     title: `${formatCount(total)} regular cells`,
     lede: "Start with 7 unit tetrahedra and 4 unit octahedra. Every refinement splits each octahedron into 8 regular tetrahedra and 6 regular octahedra at half the edge length.",
@@ -107,6 +134,7 @@ const explodeButton = document.querySelector("#explodeAll");
 const resetViewButton = document.querySelector("#resetView");
 const outlineToggle = document.querySelector("#outline");
 const autoRotateToggle = document.querySelector("#autoRotate");
+const leaveVoidsToggle = document.querySelector("#leaveVoids");
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -178,6 +206,19 @@ const edgeMaterialBase = {
   depthWrite: false,
 };
 const edgeLineMaterial = new THREE.LineBasicMaterial(edgeMaterialBase);
+const ghostEdgeMaterial = new THREE.LineBasicMaterial({
+  color: OCTA_COLOR,
+  transparent: true,
+  opacity: 0.65,
+  depthWrite: false,
+});
+const ghostFaceMaterial = new THREE.MeshBasicMaterial({
+  color: OCTA_COLOR,
+  transparent: true,
+  opacity: 0.09,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+});
 const materialCache = new Map();
 
 function materialFor(key) {
@@ -194,15 +235,16 @@ function materialFor(key) {
   return material;
 }
 
-// One buffer per color class for all faces, plus one buffer for all edges.
-// Exploding translates every cell rigidly, so only vertex positions change.
+// One buffer per color class for all faces, plus one buffer for solid edges
+// and (when present) one for octahedron edges. Octahedra reuse those buffers
+// with ghost materials when they are left as empty voids. Exploding translates
+// every cell rigidly, so only vertex positions change.
 function buildCellSet(cells) {
   const wrapper = new THREE.Group();
   const radiusTerms = [];
   const centroids = new Float32Array(cells.length * 3);
   const faceParts = new Map();
-  const edgePositions = [];
-  const edgeCells = [];
+  const edgeParts = new Map();
 
   cells.forEach((cell, cellIndex) => {
     const vertices = cell.vertices.map((vertex) => new THREE.Vector3(...vertex));
@@ -235,15 +277,21 @@ function buildCellSet(cells) {
       part.cells.push(cellIndex, cellIndex, cellIndex);
     }
 
+    const edgeKey = key === "octa" ? "octa" : "solid";
+    let edgePart = edgeParts.get(edgeKey);
+    if (!edgePart) {
+      edgePart = { positions: [], cells: [] };
+      edgeParts.set(edgeKey, edgePart);
+    }
     const seen = new Set();
     for (const face of faces) {
       for (let i = 0; i < 3; i += 1) {
         const ia = face[i];
         const ib = face[(i + 1) % 3];
-        const edgeKey = ia < ib ? `${ia}-${ib}` : `${ib}-${ia}`;
-        if (seen.has(edgeKey)) continue;
-        seen.add(edgeKey);
-        edgePositions.push(
+        const edgeId = ia < ib ? `${ia}-${ib}` : `${ib}-${ia}`;
+        if (seen.has(edgeId)) continue;
+        seen.add(edgeId);
+        edgePart.positions.push(
           vertices[ia].x,
           vertices[ia].y,
           vertices[ia].z,
@@ -251,28 +299,56 @@ function buildCellSet(cells) {
           vertices[ib].y,
           vertices[ib].z,
         );
-        edgeCells.push(cellIndex, cellIndex);
+        edgePart.cells.push(cellIndex, cellIndex);
       }
     }
   });
 
   const parts = [];
+  const solidOctaObjects = [];
+  const ghostOctaObjects = [];
+
   for (const [key, part] of faceParts) {
     const geometry = new THREE.BufferGeometry();
     const base = new Float32Array(part.positions);
     const attribute = new THREE.BufferAttribute(new Float32Array(base), 3);
     geometry.setAttribute("position", attribute);
     geometry.computeVertexNormals();
-    wrapper.add(new THREE.Mesh(geometry, materialFor(key)));
+    const mesh = new THREE.Mesh(geometry, materialFor(key));
+    wrapper.add(mesh);
     parts.push({ attribute, base, cells: new Int32Array(part.cells) });
+
+    if (key === "octa") {
+      solidOctaObjects.push(mesh);
+      const ghostMesh = new THREE.Mesh(geometry, ghostFaceMaterial);
+      ghostMesh.visible = false;
+      ghostMesh.renderOrder = 1;
+      wrapper.add(ghostMesh);
+      ghostOctaObjects.push(ghostMesh);
+    }
   }
 
-  const edgeGeometry = new THREE.BufferGeometry();
-  const edgeBase = new Float32Array(edgePositions);
-  const edgeAttribute = new THREE.BufferAttribute(new Float32Array(edgeBase), 3);
-  edgeGeometry.setAttribute("position", edgeAttribute);
-  wrapper.add(new THREE.LineSegments(edgeGeometry, edgeLineMaterial));
-  parts.push({ attribute: edgeAttribute, base: edgeBase, cells: new Int32Array(edgeCells) });
+  for (const [key, part] of edgeParts) {
+    const geometry = new THREE.BufferGeometry();
+    const base = new Float32Array(part.positions);
+    const attribute = new THREE.BufferAttribute(new Float32Array(base), 3);
+    geometry.setAttribute("position", attribute);
+    parts.push({ attribute, base, cells: new Int32Array(part.cells) });
+
+    if (key === "octa") {
+      const solidLines = new THREE.LineSegments(geometry, edgeLineMaterial);
+      wrapper.add(solidLines);
+      solidOctaObjects.push(solidLines);
+
+      const ghostLines = new THREE.LineSegments(geometry, ghostEdgeMaterial);
+      ghostLines.visible = false;
+      ghostLines.renderOrder = 2;
+      wrapper.add(ghostLines);
+      ghostOctaObjects.push(ghostLines);
+    } else {
+      wrapper.add(new THREE.LineSegments(geometry, edgeLineMaterial));
+    }
+  }
 
   const offsets = new Float32Array(centroids.length);
 
@@ -294,7 +370,13 @@ function buildCellSet(cells) {
     }
   }
 
-  return { wrapper, radiusTerms, setExplode };
+  // Hide solid octahedra and show their ghost outlines, or vice versa.
+  function setVoids(enabled) {
+    for (const object of solidOctaObjects) object.visible = !enabled;
+    for (const object of ghostOctaObjects) object.visible = enabled;
+  }
+
+  return { wrapper, radiusTerms, setExplode, setVoids };
 }
 
 const splitSet = buildCellSet(PIECES);
@@ -308,7 +390,10 @@ function getRegularSet(depth) {
   if (!set) {
     const cells = regularCells(depth);
     set = buildCellSet(cells);
-    set.copy = regularCopy(depth, cells);
+    set.copies = {
+      off: regularCopy(depth, cells, false),
+      on: regularCopy(depth, cells, true),
+    };
     set.wrapper.visible = false;
     assembly.add(set.wrapper);
     regularSets.set(depth, set);
@@ -329,6 +414,7 @@ assembly.add(outline);
 
 let activeMode = "regular";
 let refinement = 1;
+let leaveVoids = false;
 let activeSet = null;
 let explodeTarget = Number(explodeInput.value) / 100;
 let explodeCurrent = explodeTarget;
@@ -428,6 +514,7 @@ function applyCopy(copy) {
 
 function setVisibleSet(set) {
   activeSet = set;
+  set.setVoids(leaveVoids);
   splitSet.wrapper.visible = set === splitSet;
   for (const cached of regularSets.values()) cached.wrapper.visible = cached === set;
   lastAppliedExplode = -1;
@@ -449,7 +536,7 @@ function setMode(mode) {
   } else {
     const set = getRegularSet(refinement);
     setVisibleSet(set);
-    applyCopy(set.copy);
+    applyCopy(set.copies[leaveVoids ? "on" : "off"]);
   }
 
   updateLayout();
@@ -465,7 +552,7 @@ function setRefinement(depth) {
 
   const set = getRegularSet(next);
   setVisibleSet(set);
-  applyCopy(set.copy);
+  applyCopy(set.copies[leaveVoids ? "on" : "off"]);
   updateLayout();
   applyExplode(explodeCurrent);
 }
@@ -500,6 +587,17 @@ outlineToggle.addEventListener("change", () => {
   outline.visible = outlineToggle.checked;
 });
 
+leaveVoidsToggle.addEventListener("change", () => {
+  leaveVoids = leaveVoidsToggle.checked;
+  document.body.dataset.voids = leaveVoids ? "on" : "off";
+  if (activeMode !== "regular") return;
+
+  activeSet.setVoids(leaveVoids);
+  applyCopy(activeSet.copies[leaveVoids ? "on" : "off"]);
+  updateLayout();
+  applyExplode(explodeCurrent);
+});
+
 autoRotateToggle.addEventListener("change", () => {
   controls.autoRotate = autoRotateToggle.checked;
 });
@@ -518,6 +616,8 @@ function animate() {
   renderer.render(scene, camera);
 }
 
+leaveVoids = leaveVoidsToggle.checked;
+document.body.dataset.voids = leaveVoids ? "on" : "off";
 refinementValue.textContent = String(refinement);
 setMode("regular");
 updateLayout(true);
