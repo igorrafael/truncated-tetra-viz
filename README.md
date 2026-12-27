@@ -11,8 +11,9 @@ shown two ways:
   tetrahedra each, replaced by two kinds of truncated cover pieces (equatorial face pyramids
   or hex-midplane triangular frusta), culled by all four hex midplanes to 8 disjoint half-edge
   regular tetrahedra each, or replaced by a surface shell of tetrahedra on the exposed outer-hull
-  octahedron faces (either overlapping regular shell tetrahedra or truncated no-overlap shell
-  pieces; internal faces generate no geometry);
+  octahedron faces (overlapping regular shell, fully truncated shell, or conditional truncation
+  where pieces are cut only against shell geometry that exists at that depth; internal faces
+  generate no geometry);
 - **23-tet split**: 23 equal-volume tetrahedra.
 
 ## Run
@@ -153,6 +154,38 @@ Every face in this view is equilateral (60° · 60° · 60°) at every depth.
   `64·3ⁿ` and total counts as the overlapping shell view. Of the shell pieces, `16·3ⁿ` are
   regular central pieces and `48·3ⁿ` are irregular corner pieces; only the central pieces are
   fully equilateral.
+- **Shell — truncate existing (conditional):** the same exposed-face shell, but a corner shell
+  tetrahedron is cut by an equatorial plane **only when another exposed face around the same
+  octahedron vertex actually has shell geometry on the other side of that plane**. Corner tets
+  with no existing neighbor stay regular; there are still no overlaps and internal faces still
+  generate no geometry. Shell piece counts and total displayed counts are the same as the other
+  shell views (`64·3ⁿ` shell pieces; totals 71, 231, 807, 3,111, 13,479).
+  The per-depth breakdown of shell pieces by cut count is:
+
+  | Depth | Uncut (regular) | Cut by 1 plane | Cut by 2 planes |
+  | ----: | --------------: | -------------: | --------------: |
+  |     0 |              28 |              0 |              36 |
+  |     1 |             108 |             48 |              36 |
+  |     2 |             396 |            144 |              36 |
+  |     3 |           1,356 |            336 |              36 |
+  |     4 |           4,428 |            720 |              36 |
+
+  In general: `36` pieces are cut by two planes, `48(2ⁿ − 1)` by one plane, and the rest are
+  uncut regular tetrahedra (central pieces plus isolated corners). A one-plane cut piece has
+  the equilateral base of edge `s` and lateral edges `3/4·s`, `√13/4·s`, `√13/4·s`, with volume
+  `3/4` of a regular shell tetrahedron; a two-plane cut piece is the `3/5`-volume corner piece
+  described above.
+
+  Counts grouped by matching shape and size (`edge × count` for regular tetrahedra;
+  `base edge × count` for the two cut shapes):
+
+  | Depth | Regular tetrahedra | 1-plane cut | 2-plane cut | Total |
+  | ----: | ------------------ | ----------- | ----------- | ----: |
+  |    0 | `1×7, 1/2×28` | 0 | `1/2×36` | 71 |
+  |    1 | `1×7, 1/2×32, 1/4×108` | `1/4×48` | `1/4×36` | 231 |
+  |    2 | `1×7, 1/2×32, 1/4×192, 1/8×396` | `1/8×144` | `1/8×36` | 807 |
+  |    3 | `1×7, 1/2×32, 1/4×192, 1/8×1,152, 1/16×1,356` | `1/16×336` | `1/16×36` | 3,111 |
+  |    4 | `1×7, 1/2×32, 1/4×192, 1/8×1,152, 1/16×6,912, 1/32×4,428` | `1/32×720` | `1/32×36` | 13,479 |
 
 **23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
 is 23 tetrahedra, all of volume √2 / 12:
@@ -175,9 +208,11 @@ Their faces are equilateral and right isosceles (45° · 45° · 90°).
   **Culled: all hex midplanes** (8 disjoint half-edge regular tetrahedra per octahedron; the
   other 3/4 is left empty), **Shell: with overlaps** (4 regular half-edge shell tetrahedra on
   each exposed outer-hull octahedron face; non-exposed faces generate no geometry; pieces
-  overlap across exposed edges), or **Shell: truncated** (the same exposed-face shell pieces
+  overlap across exposed edges), **Shell: truncated** (the same exposed-face shell pieces
   clipped to face octants: 1 regular central + 3 irregular corner tetrahedra per exposed face,
-  disjoint and hollow inside). Stats, legend, and copy update with the selected view.
+  disjoint and hollow inside), or **Shell: truncate existing** (cut corner shell tets only
+  when another exposed face actually supplies overlapping geometry around the same octahedron
+  vertex; isolated corners stay regular). Stats, legend, and copy update with the selected view.
 - **Cover shader** (when a cover or truncated-cover view is active) switches the cover pieces
   between **Solid**, **Glass**, **Fresnel rim**, **X-ray**, and **Hologram** transparent shaders.
   The selected shader is also appended to the document title.

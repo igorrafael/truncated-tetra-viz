@@ -311,6 +311,16 @@ assert.equal(shellTruncExposed.length, 16);
 assert.equal(shellTruncExposed.filter((piece) => piece.regular).length, 4);
 assert.equal(shellTruncExposed.filter((piece) => !piece.regular).length, 12);
 
+const shellAdaptiveExposed = shellOctahedron(coverCentre, 1, {
+  truncated: true,
+  adaptive: true,
+  exposedOnly: true,
+});
+assert.equal(shellAdaptiveExposed.length, 16);
+assert.equal(shellAdaptiveExposed.filter((piece) => piece.clip === 0).length, 7);
+assert.equal(shellAdaptiveExposed.filter((piece) => piece.clip === 2).length, 9);
+assert.equal(shellAdaptiveExposed.filter((piece) => piece.regular).length, 7);
+
 const depthCounts = [];
 const coverDepthCounts = [];
 const truncatedDepthCounts = [];
@@ -613,6 +623,79 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
   const shellTruncShellVolume =
     (14 / 5) * exposedFaces * TETRA_VOLUME_PER_EDGE_CUBED * shellEdge ** 3;
   assert.ok(Math.abs(shellTruncVolume - (baseVolume + shellTruncShellVolume)) < 1e-9);
+
+  // Conditional truncation: cut only for exposed-face shell geometry that
+  // actually exists around the same octahedron vertex.
+  const adaptiveCells = regularCells(depth, { shell: "truncatedExisting" });
+  assert.equal(adaptiveCells.filter((cell) => cell.kind === "regular").length, 7);
+  assert.equal(adaptiveCells.filter((cell) => cell.kind === "tet").length, expectedRefinedTets);
+  const adaptiveShellCells = adaptiveCells.filter(
+    (cell) => cell.kind === "shell-trunc-existing-tet",
+  );
+  assert.equal(adaptiveShellCells.length, expectedShell);
+  const adaptiveClip1 = 48 * (2 ** depth - 1);
+  const adaptiveClip2 = 36;
+  const adaptiveClip0 = expectedShell - adaptiveClip1 - adaptiveClip2;
+  let observedClip0 = 0;
+  let observedClip1 = 0;
+  let observedClip2 = 0;
+  let adaptiveVolume = 0;
+  for (const cell of adaptiveCells) {
+    const edge = 2 ** -cell.level;
+    let cellVolume;
+    if (cell.kind === "shell-trunc-existing-tet") {
+      assert.equal(cell.level, depth + 1);
+      assert.ok(Number.isInteger(cell.group) && cell.group >= 0 && cell.group < 4);
+      const distances = pairDistances(cell.vertices);
+      if (cell.clip === 0) {
+        observedClip0 += 1;
+        cellVolume = checkRegularCell(cell);
+        assert.ok(Math.abs(cellVolume - TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3) < 1e-15);
+      } else if (cell.clip === 1) {
+        observedClip1 += 1;
+        assert.ok(Math.abs(distances[0] - (3 / 4) * edge) < 1e-12);
+        assert.ok(Math.abs(distances[1] - (Math.sqrt(13) / 4) * edge) < 1e-12);
+        assert.ok(Math.abs(distances[2] - (Math.sqrt(13) / 4) * edge) < 1e-12);
+        for (const value of distances.slice(3)) assert.ok(Math.abs(value - edge) < 1e-12);
+        cellVolume = signedVolume(cell.vertices);
+        assert.ok(
+          Math.abs(cellVolume - (3 / 4) * TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3) < 1e-15,
+        );
+      } else {
+        assert.equal(cell.clip, 2);
+        observedClip2 += 1;
+        assert.ok(Math.abs(distances[0] - (Math.sqrt(13) / 5) * edge) < 1e-12);
+        assert.ok(Math.abs(distances[1] - (Math.sqrt(13) / 5) * edge) < 1e-12);
+        assert.ok(Math.abs(distances[2] - ((3 * Math.SQRT2) / 5) * edge) < 1e-12);
+        for (const value of distances.slice(3)) assert.ok(Math.abs(value - edge) < 1e-12);
+        cellVolume = signedVolume(cell.vertices);
+        assert.ok(
+          Math.abs(cellVolume - (3 / 5) * TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3) < 1e-15,
+        );
+      }
+    } else {
+      cellVolume = checkRegularCell(cell);
+      assert.ok(Math.abs(cellVolume - TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3) < 1e-15);
+    }
+    adaptiveVolume += cellVolume;
+    for (const vertex of cell.vertices) {
+      assert.ok(insideTruncatedTetrahedron(toFCC(vertex), 1e-9));
+    }
+  }
+  assert.equal(observedClip0, adaptiveClip0);
+  assert.equal(observedClip1, adaptiveClip1);
+  assert.equal(observedClip2, adaptiveClip2);
+  for (let group = 0; group < 4; group += 1) {
+    assert.equal(
+      adaptiveShellCells.filter((cell) => cell.group === group).length,
+      16 * 3 ** depth,
+    );
+  }
+  const adaptiveShellVolume =
+    (adaptiveClip0 + (3 / 4) * adaptiveClip1 + (3 / 5) * adaptiveClip2) *
+    TETRA_VOLUME_PER_EDGE_CUBED *
+    shellEdge ** 3;
+  assert.ok(Math.abs(adaptiveVolume - (baseVolume + adaptiveShellVolume)) < 1e-9);
 }
 
 assert.equal(REGULAR_CELLS.length, 63);

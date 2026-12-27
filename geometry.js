@@ -230,31 +230,36 @@ export function truncatedCoverOctahedron([cx, cy, cz], radius = 1, cut = "equato
 }
 
 /**
- * Build the 32-tetrahedron shell on one regular octahedron's surface.
+ * Build the surface shell on one regular octahedron.
  *
  * Each of the 8 octahedron faces is split into 4 half-size equilateral
  * triangles by its edge midpoints. A regular tetrahedron of edge length
  * `radius / 2` (display edge) is built inward on each small triangle:
- * 8 central triangles plus 24 corner triangles.
+ * 1 central + 3 corner tetrahedra per face.
  *
- * With `{ truncated: false }` all 32 are regular and overlap across
- * octahedron edges. With `{ truncated: true }` each corner tetrahedron is cut
- * back to the octant of its face by the octahedron's equatorial square planes
- * (the central 8 are unchanged). The corner pieces remain tetrahedra but
- * become irregular, and the 32 pieces have disjoint interiors. In both cases
- * the bases tile the whole octahedron surface.
+ * - `truncated: false`: regular shell tetrahedra; corner tets overlap across
+ *   octahedron edges.
+ * - `truncated: true`: every corner tet is cut back to its face octant by the
+ *   octahedron's equatorial square planes (1 regular central + 3 irregular
+ *   corner pieces per face; disjoint interiors).
+ * - `adaptive: true` (with `truncated: true`): a corner tet is cut only by a
+ *   plane when another exposed face on the same octahedron vertex exists on
+ *   the other side of that plane. Isolated corner tets stay regular.
+ * - `exposedOnly: true`: only faces lying on the outer hull of the truncated
+ *   tetrahedron generate shell pieces.
  *
  * Returned vertices are in FCC coordinates. Each piece is `{ vertices,
- * regular }`. With `{ exposedOnly: true }`, only faces lying on the outer
- * hull of the truncated tetrahedron generate shell pieces.
+ * regular, clip }`, where `clip` is the number of equatorial planes used.
  */
 export function shellOctahedron(
   [cx, cy, cz],
   radius = 1,
-  { truncated = false, exposedOnly = false } = {},
+  { truncated = false, exposedOnly = false, adaptive = false } = {},
 ) {
   const pieces = [];
   const mid = (a, b) => a.map((value, axis) => (value + b[axis]) / 2);
+  const key = (x, y, z) => `${x},${y},${z}`;
+  const faces = [];
 
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
@@ -262,57 +267,92 @@ export function shellOctahedron(
         const bx = [cx + sx * radius, cy, cz];
         const by = [cx, cy + sy * radius, cz];
         const bz = [cx, cy, cz + sz * radius];
-        if (exposedOnly && !isExposedHullFace([bx, by, bz])) continue;
-
-        const mxy = mid(bx, by);
-        const mxz = mid(bx, bz);
-        const myz = mid(by, bz);
-
-        pieces.push({
-          vertices: [[cx, cy, cz], mxy, mxz, myz],
-          regular: true,
-        });
-
-        const corners = [
-          {
-            base: [bx, mxy, mxz],
-            apex: [
-              cx + (sx * radius) / 3,
-              cy - (sy * radius) / 6,
-              cz - (sz * radius) / 6,
-            ],
-            trunc: [cx + (sx * 2 * radius) / 5, cy, cz],
-          },
-          {
-            base: [by, mxy, myz],
-            apex: [
-              cx - (sx * radius) / 6,
-              cy + (sy * radius) / 3,
-              cz - (sz * radius) / 6,
-            ],
-            trunc: [cx, cy + (sy * 2 * radius) / 5, cz],
-          },
-          {
-            base: [bz, mxz, myz],
-            apex: [
-              cx - (sx * radius) / 6,
-              cy - (sy * radius) / 6,
-              cz + (sz * radius) / 3,
-            ],
-            trunc: [cx, cy, cz + (sz * 2 * radius) / 5],
-          },
-        ];
-
-        for (const corner of corners) {
-          pieces.push({
-            vertices: [
-              ...corner.base,
-              truncated ? corner.trunc : corner.apex,
-            ],
-            regular: !truncated,
-          });
-        }
+        const exposed = !exposedOnly || isExposedHullFace([bx, by, bz]);
+        faces.push({ sx, sy, sz, bx, by, bz, exposed });
       }
+    }
+  }
+
+  const existing = new Set(
+    faces.filter((face) => face.exposed).map((face) => key(face.sx, face.sy, face.sz)),
+  );
+  const has = (sx, sy, sz) => existing.has(key(sx, sy, sz));
+
+  for (const { sx, sy, sz, bx, by, bz, exposed } of faces) {
+    if (!exposed) continue;
+
+    const mxy = mid(bx, by);
+    const mxz = mid(bx, bz);
+    const myz = mid(by, bz);
+
+    pieces.push({
+      vertices: [[cx, cy, cz], mxy, mxz, myz],
+      regular: true,
+      clip: 0,
+    });
+
+    const corners = [
+      {
+        base: [bx, mxy, mxz],
+        clips: adaptive
+          ? [
+              has(sx, -sy, 1) || has(sx, -sy, -1),
+              has(sx, 1, -sz) || has(sx, -1, -sz),
+            ]
+          : [truncated, truncated],
+        apex: (clipA, clipB) => {
+          if (!truncated || (!clipA && !clipB)) return [radius / 3, -radius / 6, -radius / 6];
+          if (clipA && clipB) return [(2 * radius) / 5, 0, 0];
+          if (clipA) return [(3 * radius) / 8, 0, -radius / 8];
+          return [(3 * radius) / 8, -radius / 8, 0];
+        },
+      },
+      {
+        base: [by, mxy, myz],
+        clips: adaptive
+          ? [
+              has(-sx, sy, 1) || has(-sx, sy, -1),
+              has(1, sy, -sz) || has(-1, sy, -sz),
+            ]
+          : [truncated, truncated],
+        apex: (clipA, clipB) => {
+          if (!truncated || (!clipA && !clipB)) return [-radius / 6, radius / 3, -radius / 6];
+          if (clipA && clipB) return [0, (2 * radius) / 5, 0];
+          if (clipA) return [0, (3 * radius) / 8, -radius / 8];
+          return [-radius / 8, (3 * radius) / 8, 0];
+        },
+      },
+      {
+        base: [bz, mxz, myz],
+        clips: adaptive
+          ? [
+              has(-sx, 1, sz) || has(-sx, -1, sz),
+              has(1, -sy, sz) || has(-1, -sy, sz),
+            ]
+          : [truncated, truncated],
+        apex: (clipA, clipB) => {
+          if (!truncated || (!clipA && !clipB)) return [-radius / 6, -radius / 6, radius / 3];
+          if (clipA && clipB) return [0, 0, (2 * radius) / 5];
+          if (clipA) return [0, -radius / 8, (3 * radius) / 8];
+          return [-radius / 8, 0, (3 * radius) / 8];
+        },
+      },
+    ];
+
+    for (const corner of corners) {
+      const [clipA, clipB] = corner.clips;
+      const local = corner.apex(clipA, clipB);
+      const apex = [
+        cx + sx * local[0],
+        cy + sy * local[1],
+        cz + sz * local[2],
+      ];
+      const clip = (clipA ? 1 : 0) + (clipB ? 1 : 0);
+      pieces.push({
+        vertices: [...corner.base, apex],
+        regular: clip === 0,
+        clip,
+      });
     }
   }
 
@@ -401,12 +441,13 @@ export function refineOctahedron([cx, cy, cz], radius = 1) {
  * midplanes, yielding eight disjoint regular tetrahedra of half the octahedron
  * edge (kind "cull-tet", level = depth + 1).
  *
- * With `{ shell: "overlap" | "truncated" }`, only faces of the final octahedra
- * that lie on the outer hull generate the 4-tetrahedron surface shell (see
- * `shellOctahedron` with `exposedOnly: true`): kind "shell-tet" for the
- * overlapping regular shell, or kind "shell-trunc-tet" for the disjoint
- * truncated shell (1 regular central + 3 irregular corner tetrahedra per
- * exposed octahedron face).
+ * With `{ shell: "overlap" | "truncated" | "truncatedExisting" }`, only faces
+ * of the final octahedra that lie on the outer hull generate the 4-tetrahedron
+ * surface shell (see `shellOctahedron` with `exposedOnly: true`): kind
+ * "shell-tet" for the overlapping regular shell, kind "shell-trunc-tet" for
+ * the disjoint fully truncated shell, or kind "shell-trunc-existing-tet" for
+ * the shell where a corner piece is cut only when another exposed face shares
+ * that octahedron vertex on the other side of the cut plane.
  */
 export function regularCells(
   depth = 1,
@@ -454,13 +495,20 @@ export function regularCells(
   for (const octa of octas) {
     if (shell) {
       for (const piece of shellOctahedron(octa.centre, octa.radius, {
-        truncated: shell === "truncated",
+        truncated: shell === "truncated" || shell === "truncatedExisting",
+        adaptive: shell === "truncatedExisting",
         exposedOnly: true,
       })) {
         cells.push({
-          kind: shell === "truncated" ? "shell-trunc-tet" : "shell-tet",
+          kind:
+            shell === "truncated"
+              ? "shell-trunc-tet"
+              : shell === "truncatedExisting"
+                ? "shell-trunc-existing-tet"
+                : "shell-tet",
           group: octa.group,
           level: octa.level + 1,
+          clip: piece.clip,
           vertices: piece.vertices.map(toUnit),
         });
       }

@@ -50,7 +50,8 @@ function visualKey(cell) {
     cell.kind === "trunc-frustum" ||
     cell.kind === "cull-tet" ||
     cell.kind === "shell-tet" ||
-    cell.kind === "shell-trunc-tet"
+    cell.kind === "shell-trunc-tet" ||
+    cell.kind === "shell-trunc-existing-tet"
   ) {
     return "cover";
   }
@@ -86,6 +87,7 @@ function regularCopy(depth, cells, residualMode = "octa") {
   let cullTets = 0;
   let shellTets = 0;
   let shellTruncTets = 0;
+  let shellTruncExistingTets = 0;
   for (const cell of cells) {
     if (cell.kind === "octa") octas += 1;
     else if (cell.kind === "tet") refinedTets += 1;
@@ -95,6 +97,7 @@ function regularCopy(depth, cells, residualMode = "octa") {
     else if (cell.kind === "cull-tet") cullTets += 1;
     else if (cell.kind === "shell-tet") shellTets += 1;
     else if (cell.kind === "shell-trunc-tet") shellTruncTets += 1;
+    else if (cell.kind === "shell-trunc-existing-tet") shellTruncExistingTets += 1;
   }
   const baseTets = unitTets + refinedTets;
   const sourceOctas = octas || (coverTets || truncTets || truncFrusta || cullTets) / 8;
@@ -119,6 +122,51 @@ function regularCopy(depth, cells, residualMode = "octa") {
       triangleNote:
         "All displayed pieces are regular tetrahedra, so every face is equilateral (60° · 60° · 60°). The right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover, where octahedra are cut by planes.",
       documentTitle: `Truncated tetrahedron · ${formatCount(total)} regular tetrahedra with overlapping shell on exposed faces (depth ${depth})`,
+    };
+  }
+
+  if (residualMode === "shellTruncExisting") {
+    const total = cells.length;
+    const exposedFaces = shellTruncExistingTets / 4;
+    const regularByLevel = new Map();
+    let onePlane = 0;
+    let twoPlane = 0;
+    for (const cell of cells) {
+      if (cell.kind === "shell-trunc-existing-tet") {
+        if (cell.clip === 0) {
+          regularByLevel.set(cell.level, (regularByLevel.get(cell.level) ?? 0) + 1);
+        } else if (cell.clip === 1) {
+          onePlane += 1;
+        } else {
+          twoPlane += 1;
+        }
+      } else if (cell.kind === "regular" || cell.kind === "tet") {
+        regularByLevel.set(cell.level, (regularByLevel.get(cell.level) ?? 0) + 1);
+      }
+    }
+    const regularParts = [...regularByLevel.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([level, count]) => {
+        const edge =
+          level === 0 ? "1" : `<span class="math">1 / ${2 ** level}</span>`;
+        return `${edge}×${formatCount(count)}`;
+      });
+    const shellBase = `<span class="math">1 / ${2 * denominator}</span>`;
+    return {
+      title: `${formatCount(total)} tetrahedra`,
+      lede: "Cut shell tets only where another exposed face shares their octahedron vertex. Isolated corners stay regular; no overlaps; internal faces are omitted.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(shellTruncExistingTets), "conditionally cut shell tets"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: ${formatCount(shellTruncExistingTets)} shell tets on ${formatCount(exposedFaces)} exposed faces. Regular tets (edge×count): ${regularParts.join(", ")}. 1-plane cut: ${onePlane}; 2-plane cut: ${twoPlane} (base ${shellBase}).`
+          : `At depth ${depth}: ${formatCount(shellTruncExistingTets)} shell tets on ${formatCount(exposedFaces)} exposed faces. Regular tets (edge×count): ${regularParts.join(", ")}. 1-plane cut: ${onePlane}; 2-plane cut: ${twoPlane} (base ${shellBase}). No overlaps.`,
+      triangleNote:
+        "Central shell tets and isolated corners are regular (equilateral 60° faces). Cut corner tets become irregular only where existing exposed-face shell geometry overlaps them; right-isosceles faces appear only in the 23-tet split and equatorial-truncated cover.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(total)} tetrahedra with conditional shell truncation on exposed faces (depth ${depth})`,
     };
   }
 
@@ -309,6 +357,7 @@ const RESIDUAL_MODES = new Set([
   "cullHex",
   "shellOverlap",
   "shellTrunc",
+  "shellTruncExisting",
 ]);
 const COVER_RESIDUAL_MODES = new Set([
   "cover",
@@ -317,6 +366,7 @@ const COVER_RESIDUAL_MODES = new Set([
   "cullHex",
   "shellOverlap",
   "shellTrunc",
+  "shellTruncExisting",
 ]);
 const residualSelect = document.querySelector("#residualMode");
 const coverShaderSelect = document.querySelector("#coverShader");
@@ -788,9 +838,11 @@ function getRegularSet(depth, residual = "octa") {
       shell:
         residual === "shellOverlap"
           ? "overlap"
-          : residual === "shellTrunc"
-            ? "truncated"
-            : null,
+          : residual === "shellTruncExisting"
+            ? "truncatedExisting"
+            : residual === "shellTrunc"
+              ? "truncated"
+              : null,
     });
     set = buildCellSet(cells);
     if (isCoverResidual(residual)) {

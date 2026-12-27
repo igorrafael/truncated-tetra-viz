@@ -165,7 +165,8 @@ body[data-residual="voids"] .cover-shader-control {
 .mode-regular.residual-truncHex,
 .mode-regular.residual-cullHex,
 .mode-regular.residual-shellOverlap,
-.mode-regular.residual-shellTrunc {
+.mode-regular.residual-shellTrunc,
+.mode-regular.residual-shellTruncExisting {
   display: none;
 }
 
@@ -176,7 +177,8 @@ body[data-mode="regular"][data-residual="truncEquator"] .residual-truncEquator,
 body[data-mode="regular"][data-residual="truncHex"] .residual-truncHex,
 body[data-mode="regular"][data-residual="cullHex"] .residual-cullHex,
 body[data-mode="regular"][data-residual="shellOverlap"] .residual-shellOverlap,
-body[data-mode="regular"][data-residual="shellTrunc"] .residual-shellTrunc {
+body[data-mode="regular"][data-residual="shellTrunc"] .residual-shellTrunc,
+body[data-mode="regular"][data-residual="shellTruncExisting"] .residual-shellTruncExisting {
   display: flex;
 }
 
@@ -224,7 +226,8 @@ body[data-mode="regular"][data-residual="truncEquator"] .lede,
 body[data-mode="regular"][data-residual="truncHex"] .lede,
 body[data-mode="regular"][data-residual="cullHex"] .lede,
 body[data-mode="regular"][data-residual="shellOverlap"] .lede,
-body[data-mode="regular"][data-residual="shellTrunc"] .lede {
+body[data-mode="regular"][data-residual="shellTrunc"] .lede,
+body[data-mode="regular"][data-residual="shellTruncExisting"] .lede {
   margin-top: 11px;
   margin-bottom: 11px;
 }
@@ -234,7 +237,8 @@ body[data-mode="regular"][data-residual="truncEquator"] .stats,
 body[data-mode="regular"][data-residual="truncHex"] .stats,
 body[data-mode="regular"][data-residual="cullHex"] .stats,
 body[data-mode="regular"][data-residual="shellOverlap"] .stats,
-body[data-mode="regular"][data-residual="shellTrunc"] .stats {
+body[data-mode="regular"][data-residual="shellTrunc"] .stats,
+body[data-mode="regular"][data-residual="shellTruncExisting"] .stats {
   margin-bottom: 12px;
 }
 
@@ -243,7 +247,8 @@ body[data-mode="regular"][data-residual="truncEquator"] .legend,
 body[data-mode="regular"][data-residual="truncHex"] .legend,
 body[data-mode="regular"][data-residual="cullHex"] .legend,
 body[data-mode="regular"][data-residual="shellOverlap"] .legend,
-body[data-mode="regular"][data-residual="shellTrunc"] .legend {
+body[data-mode="regular"][data-residual="shellTrunc"] .legend,
+body[data-mode="regular"][data-residual="shellTruncExisting"] .legend {
   margin-top: 12px;
   padding-top: 11px;
 }
@@ -253,7 +258,8 @@ body[data-mode="regular"][data-residual="truncEquator"] .note,
 body[data-mode="regular"][data-residual="truncHex"] .note,
 body[data-mode="regular"][data-residual="cullHex"] .note,
 body[data-mode="regular"][data-residual="shellOverlap"] .note,
-body[data-mode="regular"][data-residual="shellTrunc"] .note {
+body[data-mode="regular"][data-residual="shellTrunc"] .note,
+body[data-mode="regular"][data-residual="shellTruncExisting"] .note {
   margin-top: 11px;
   padding-top: 10px;
 }
@@ -570,7 +576,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="cover"] h1,
   body[data-mode="regular"][data-residual="cullHex"] h1,
   body[data-mode="regular"][data-residual="shellOverlap"] h1,
-  body[data-mode="regular"][data-residual="shellTrunc"] h1 {
+  body[data-mode="regular"][data-residual="shellTrunc"] h1,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] h1 {
     font-size: clamp(24px, 2.35vw, 29px);
     letter-spacing: -0.04em;
   }
@@ -585,7 +592,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="cover"] h1,
   body[data-mode="regular"][data-residual="cullHex"] h1,
   body[data-mode="regular"][data-residual="shellOverlap"] h1,
-  body[data-mode="regular"][data-residual="shellTrunc"] h1 {
+  body[data-mode="regular"][data-residual="shellTrunc"] h1,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] h1 {
     font-size: 25px;
   }
 
@@ -628,7 +636,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="truncHex"] .panel,
   body[data-mode="regular"][data-residual="cullHex"] .panel,
   body[data-mode="regular"][data-residual="shellOverlap"] .panel,
-  body[data-mode="regular"][data-residual="shellTrunc"] .panel {
+  body[data-mode="regular"][data-residual="shellTrunc"] .panel,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] .panel {
     padding: 12px 18px 11px;
   }
 
@@ -637,7 +646,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="truncHex"] .lede,
   body[data-mode="regular"][data-residual="cullHex"] .lede,
   body[data-mode="regular"][data-residual="shellOverlap"] .lede,
-  body[data-mode="regular"][data-residual="shellTrunc"] .lede {
+  body[data-mode="regular"][data-residual="shellTrunc"] .lede,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] .lede {
     margin-top: 9px;
     margin-bottom: 9px;
   }
@@ -647,7 +657,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="truncHex"] .stats,
   body[data-mode="regular"][data-residual="cullHex"] .stats,
   body[data-mode="regular"][data-residual="shellOverlap"] .stats,
-  body[data-mode="regular"][data-residual="shellTrunc"] .stats {
+  body[data-mode="regular"][data-residual="shellTrunc"] .stats,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] .stats {
     margin-bottom: 9px;
   }
 
@@ -656,7 +667,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="truncHex"] .legend,
   body[data-mode="regular"][data-residual="cullHex"] .legend,
   body[data-mode="regular"][data-residual="shellOverlap"] .legend,
-  body[data-mode="regular"][data-residual="shellTrunc"] .legend {
+  body[data-mode="regular"][data-residual="shellTrunc"] .legend,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] .legend {
     margin-top: 10px;
     padding-top: 9px;
   }
@@ -666,7 +678,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="truncHex"] .note,
   body[data-mode="regular"][data-residual="cullHex"] .note,
   body[data-mode="regular"][data-residual="shellOverlap"] .note,
-  body[data-mode="regular"][data-residual="shellTrunc"] .note {
+  body[data-mode="regular"][data-residual="shellTrunc"] .note,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] .note {
     margin-top: 9px;
     padding-top: 8px;
   }
@@ -676,7 +689,8 @@ select:focus-visible {
   body[data-mode="regular"][data-residual="truncHex"] .select-row,
   body[data-mode="regular"][data-residual="cullHex"] .select-row,
   body[data-mode="regular"][data-residual="shellOverlap"] .select-row,
-  body[data-mode="regular"][data-residual="shellTrunc"] .select-row {
+  body[data-mode="regular"][data-residual="shellTrunc"] .select-row,
+  body[data-mode="regular"][data-residual="shellTruncExisting"] .select-row {
     margin-bottom: 6px;
   }
 

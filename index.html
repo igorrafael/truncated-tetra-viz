@@ -70,6 +70,7 @@
             <option value="cullHex">Culled: all hex midplanes</option>
             <option value="shellOverlap">Shell: with overlaps</option>
             <option value="shellTrunc">Shell: truncated</option>
+            <option value="shellTruncExisting">Shell: truncate existing</option>
           </select>
         </label>
 
@@ -144,6 +145,10 @@
         <div class="legend-row mode-regular residual-shellTrunc">
           <span class="swatch" style="--swatch: #ff8a5c"></span>
           <span>truncated shell tetrahedra (no overlaps)</span>
+        </div>
+        <div class="legend-row mode-regular residual-shellTruncExisting">
+          <span class="swatch" style="--swatch: #ff8a5c"></span>
+          <span>conditionally cut shell tetrahedra</span>
         </div>
         <div class="legend-row mode-split">
           <span class="swatch" style="--swatch: #35c9b6"></span>
