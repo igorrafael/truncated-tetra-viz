@@ -4,6 +4,7 @@ import { PIECES, TRUNCATED_EDGES, regularCells } from "./geometry.js";
 
 const TETRA_COLOR = "#35c9b6";
 const OCTA_COLOR = "#ffb347";
+const COVER_COLOR = "#ff8a5c";
 const SPLIT_COLORS = ["#ffb347", "#ff6b6b", "#b18cff", "#f2d45c"];
 const EDGE_COLOR = "#071018";
 const SPREAD = 2.4;
@@ -30,17 +31,20 @@ const OCTA_FACES = [
   [1, 3, 5],
 ];
 
-// Regular mode colors by shape: every regular tetrahedron (the 7 unit ones and
-// all refined ones) is teal, every regular octahedron is amber. The 23-tet
-// split keeps its four source-octahedron colors.
+// Regular mode colors by role: the base regular tetrahedra (7 unit ones and
+// all refined ones) are teal, regular octahedra are amber, and the overlapping
+// cover tetrahedra replacing octahedra are coral. The 23-tet split keeps its
+// four source-octahedron colors.
 const COLOR_BY_KEY = new Map([
   ["tet", new THREE.Color(TETRA_COLOR)],
   ["octa", new THREE.Color(OCTA_COLOR)],
+  ["cover", new THREE.Color(COVER_COLOR)],
   ...SPLIT_COLORS.map((hex, group) => [`split-${group}`, new THREE.Color(hex)]),
 ]);
 
 function visualKey(cell) {
   if (cell.kind === "octa") return "octa";
+  if (cell.kind === "cover-tet") return "cover";
   if (cell.kind === "split") return `split-${cell.group % SPLIT_COLORS.length}`;
   return "tet";
 }
@@ -63,15 +67,43 @@ function formatCount(value) {
   return value.toLocaleString("en-US");
 }
 
-function regularCopy(depth, cells, leaveVoids = false) {
-  const total = cells.length;
+function regularCopy(depth, cells, residualMode = "octa") {
   const unitTets = 7;
   const octas = cells.reduce((count, cell) => count + (cell.kind === "octa" ? 1 : 0), 0);
-  const refinedTets = total - unitTets - octas;
-  const tetrahedra = unitTets + refinedTets;
+  const coverTets = cells.reduce(
+    (count, cell) => count + (cell.kind === "cover-tet" ? 1 : 0),
+    0,
+  );
+  const sourceOctas = octas || coverTets / 8;
+  const tetrahedra = cells.length - octas - coverTets;
+  const refinedTets = tetrahedra - unitTets;
   const denominator = 2 ** depth;
 
-  if (leaveVoids) {
+  if (residualMode === "cover") {
+    const total = tetrahedra + coverTets;
+    // Cover tetrahedra have twice the residual octahedra's combined volume;
+    // the extra overlapping volume as a fraction of the hull is the same as
+    // the residual octahedra's share, (16/23)(3/4)^depth.
+    const overlapPercent = ((16 / 23) * (3 / 4) ** depth * 100).toFixed(1);
+    return {
+      title: `${formatCount(total)} regular tetrahedra`,
+      lede: "Cover the octahedral gaps with regular tetrahedra. Each residual octahedron is replaced by 8 regular tetrahedra built on its faces; they overlap inside it and cover it completely.",
+      stats: [
+        [String(unitTets), "regular unit tetrahedra"],
+        [formatCount(refinedTets), "refined regular tetrahedra"],
+        [formatCount(coverTets), "overlapping cover tetrahedra"],
+      ],
+      note:
+        depth === 0
+          ? `No refinement yet: the 7 unit tetrahedra and ${formatCount(coverTets)} regular cover tetrahedra (8 per octahedron) cover the hull completely; their extra overlapping volume is ${overlapPercent}% of the hull. Every piece is regular, with equilateral faces (60°).`
+          : `At depth ${depth}, 8 regular cover tetrahedra of edge <span class="math">1 / ${denominator}</span> replace each of the ${formatCount(sourceOctas)} residual octahedra; their extra overlapping volume is ${overlapPercent}% of the hull. Every piece is regular, with equilateral faces (60°).`,
+      triangleNote:
+        "All pieces are regular tetrahedra, so every face is equilateral (60°). The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
+      documentTitle: `Truncated tetrahedron · ${formatCount(total)} regular tetrahedra with overlapping cover (depth ${depth})`,
+    };
+  }
+
+  if (residualMode === "voids") {
     // Each octahedron has four times the volume of a tetrahedron of equal edge.
     // Residual octahedra at depth n have edge 2^-n, so their total volume is
     // 16 * (3/4)^n in unit-tetrahedron volumes; the hull has volume 23.
@@ -97,7 +129,7 @@ function regularCopy(depth, cells, leaveVoids = false) {
   }
 
   return {
-    title: `${formatCount(total)} regular cells`,
+    title: `${formatCount(cells.length)} regular cells`,
     lede: "Start with 7 unit tetrahedra and 4 unit octahedra. Every refinement splits each octahedron into 8 regular tetrahedra and 6 regular octahedra at half the edge length.",
     stats: [
       [String(unitTets), "regular unit tetrahedra"],
@@ -110,7 +142,7 @@ function regularCopy(depth, cells, leaveVoids = false) {
         : `Every face is an equilateral triangle with 60° angles. At depth ${depth} the octahedra have edge <span class="math">1 / ${denominator}</span>${depth > 1 ? `, and refined tetrahedra have edges <span class="math">1 / 2</span> through <span class="math">1 / ${denominator}</span>` : ""}. No irregular tetrahedra and no <span class="math">√2</span> edges.`,
     triangleNote:
       "Every face is equilateral (60°) at every refinement depth. The right-isosceles faces appear only in the 23-tet split, when octahedra are cut along a long diagonal.",
-    documentTitle: `Truncated tetrahedron · ${formatCount(total)} regular cells (depth ${depth})`,
+    documentTitle: `Truncated tetrahedron · ${formatCount(cells.length)} regular cells (depth ${depth})`,
   };
 }
 
@@ -134,7 +166,11 @@ const explodeButton = document.querySelector("#explodeAll");
 const resetViewButton = document.querySelector("#resetView");
 const outlineToggle = document.querySelector("#outline");
 const autoRotateToggle = document.querySelector("#autoRotate");
-const leaveVoidsToggle = document.querySelector("#leaveVoids");
+const residualButtons = {
+  octa: document.querySelector("#residualOcta"),
+  voids: document.querySelector("#residualVoids"),
+  cover: document.querySelector("#residualCover"),
+};
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -385,18 +421,21 @@ assembly.add(splitSet.wrapper);
 
 const regularSets = new Map();
 
-function getRegularSet(depth) {
-  let set = regularSets.get(depth);
+function getRegularSet(depth, coverOctas = false) {
+  const cacheKey = `${depth}:${coverOctas ? "cover" : "base"}`;
+  let set = regularSets.get(cacheKey);
   if (!set) {
-    const cells = regularCells(depth);
+    const cells = regularCells(depth, { coverOctas });
     set = buildCellSet(cells);
-    set.copies = {
-      off: regularCopy(depth, cells, false),
-      on: regularCopy(depth, cells, true),
-    };
+    set.copies = coverOctas
+      ? { cover: regularCopy(depth, cells, "cover") }
+      : {
+          octa: regularCopy(depth, cells, "octa"),
+          voids: regularCopy(depth, cells, "voids"),
+        };
     set.wrapper.visible = false;
     assembly.add(set.wrapper);
-    regularSets.set(depth, set);
+    regularSets.set(cacheKey, set);
   }
   return set;
 }
@@ -414,7 +453,7 @@ assembly.add(outline);
 
 let activeMode = "regular";
 let refinement = 1;
-let leaveVoids = false;
+let residualMode = "octa";
 let activeSet = null;
 let explodeTarget = Number(explodeInput.value) / 100;
 let explodeCurrent = explodeTarget;
@@ -512,9 +551,9 @@ function applyCopy(copy) {
   });
 }
 
-function setVisibleSet(set) {
+function setVisibleSet(set, residual = residualMode) {
   activeSet = set;
-  set.setVoids(leaveVoids);
+  set.setVoids(residual === "voids");
   splitSet.wrapper.visible = set === splitSet;
   for (const cached of regularSets.values()) cached.wrapper.visible = cached === set;
   lastAppliedExplode = -1;
@@ -534,9 +573,9 @@ function setMode(mode) {
     setVisibleSet(splitSet);
     applyCopy(SPLIT_COPY);
   } else {
-    const set = getRegularSet(refinement);
-    setVisibleSet(set);
-    applyCopy(set.copies[leaveVoids ? "on" : "off"]);
+    const set = getRegularSet(refinement, residualMode === "cover");
+    setVisibleSet(set, residualMode);
+    applyCopy(set.copies[residualMode]);
   }
 
   updateLayout();
@@ -550,9 +589,27 @@ function setRefinement(depth) {
   refinementValue.textContent = String(next);
   if (activeMode !== "regular") return;
 
-  const set = getRegularSet(next);
-  setVisibleSet(set);
-  applyCopy(set.copies[leaveVoids ? "on" : "off"]);
+  const set = getRegularSet(next, residualMode === "cover");
+  setVisibleSet(set, residualMode);
+  applyCopy(set.copies[residualMode]);
+  updateLayout();
+  applyExplode(explodeCurrent);
+}
+
+function setResidualMode(mode) {
+  if (!Object.hasOwn(residualButtons, mode)) return;
+  residualMode = mode;
+  document.body.dataset.residual = mode;
+  for (const [key, button] of Object.entries(residualButtons)) {
+    const active = key === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  if (activeMode !== "regular") return;
+
+  const set = getRegularSet(refinement, mode === "cover");
+  setVisibleSet(set, mode);
+  applyCopy(set.copies[mode]);
   updateLayout();
   applyExplode(explodeCurrent);
 }
@@ -587,16 +644,9 @@ outlineToggle.addEventListener("change", () => {
   outline.visible = outlineToggle.checked;
 });
 
-leaveVoidsToggle.addEventListener("change", () => {
-  leaveVoids = leaveVoidsToggle.checked;
-  document.body.dataset.voids = leaveVoids ? "on" : "off";
-  if (activeMode !== "regular") return;
-
-  activeSet.setVoids(leaveVoids);
-  applyCopy(activeSet.copies[leaveVoids ? "on" : "off"]);
-  updateLayout();
-  applyExplode(explodeCurrent);
-});
+for (const [mode, button] of Object.entries(residualButtons)) {
+  button.addEventListener("click", () => setResidualMode(mode));
+}
 
 autoRotateToggle.addEventListener("change", () => {
   controls.autoRotate = autoRotateToggle.checked;
@@ -616,8 +666,8 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-leaveVoids = leaveVoidsToggle.checked;
-document.body.dataset.voids = leaveVoids ? "on" : "off";
+residualMode = "octa";
+document.body.dataset.residual = residualMode;
 refinementValue.textContent = String(refinement);
 setMode("regular");
 updateLayout(true);

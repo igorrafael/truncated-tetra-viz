@@ -12,6 +12,8 @@
 // * The regular-cell refinement replaces each octahedron by 8 regular
 //   tetrahedra and 6 regular octahedra at half the edge length, and can repeat
 //   that recursion to any depth.
+// * The optional cover replaces each final octahedron by 8 overlapping
+//   regular tetrahedra built on its faces, covering it completely.
 
 const SQRT2 = Math.SQRT2;
 
@@ -91,6 +93,30 @@ function octahedronVertices([cx, cy, cz], radius) {
 }
 
 /**
+ * Cover a regular octahedron with eight regular tetrahedra, one on each face.
+ * The apex of each tetrahedron is the centroid of the opposite face. All edges
+ * equal the octahedron edge (`radius` in display coordinates, radius in FCC
+ * units). Each tetrahedron contains the pyramid from its face to the centre,
+ * so the eight cover the whole octahedron, overlapping inside it.
+ */
+export function coverOctahedron([cx, cy, cz], radius = 1) {
+  const tetrahedra = [];
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        tetrahedra.push([
+          [cx + sx * radius, cy, cz],
+          [cx, cy + sy * radius, cz],
+          [cx, cy, cz + sz * radius],
+          [cx - (sx * radius) / 3, cy - (sy * radius) / 3, cz - (sz * radius) / 3],
+        ]);
+      }
+    }
+  }
+  return tetrahedra;
+}
+
+/**
  * Refine one regular octahedron into regular cells of half the edge length.
  *
  * `centre` is in FCC coordinates and `radius` is its half-diagonal in FCC
@@ -158,8 +184,13 @@ export function refineOctahedron([cx, cy, cz], radius = 1) {
  * edge length. Cells have kind "regular" (the 7 unit tetrahedra), "tet"
  * (refined tetrahedra) or "octa"; `level` is the recursion that created (or,
  * for the final octahedra, last refined) the cell, and its edge is 2^-level.
+ *
+ * With `{ coverOctas: true }`, each final octahedron is instead replaced by
+ * eight regular tetrahedra (kind "cover-tet", level = depth, edge 2^-depth)
+ * built on its faces. They stay inside the octahedron, overlap each other, and
+ * cover it completely.
  */
-export function regularCells(depth = 1) {
+export function regularCells(depth = 1, { coverOctas = false } = {}) {
   const cells = REGULAR_TETRAHEDRA.map((vertices, index) => ({
     kind: "regular",
     group: null,
@@ -200,12 +231,23 @@ export function regularCells(depth = 1) {
   }
 
   for (const octa of octas) {
-    cells.push({
-      kind: "octa",
-      group: octa.group,
-      level: octa.level,
-      vertices: octahedronVertices(octa.centre, octa.radius).map(toUnit),
-    });
+    if (coverOctas) {
+      for (const vertices of coverOctahedron(octa.centre, octa.radius)) {
+        cells.push({
+          kind: "cover-tet",
+          group: octa.group,
+          level: octa.level,
+          vertices: vertices.map(toUnit),
+        });
+      }
+    } else {
+      cells.push({
+        kind: "octa",
+        group: octa.group,
+        level: octa.level,
+        vertices: octahedronVertices(octa.centre, octa.radius).map(toUnit),
+      });
+    }
   }
 
   return cells;

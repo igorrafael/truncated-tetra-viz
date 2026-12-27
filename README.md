@@ -6,7 +6,9 @@ A small, self-contained Three.js visualization of the unit-edge regular truncate
 shown two ways:
 
 - **Regular cells** (default): 63 regular cells at refinement depth 1; the depth slider
-  recursively refines the octahedra through depth 4 (up to 13,479 cells);
+  recursively refines the octahedra through depth 4 (up to 13,479 cells), and residual
+  octahedra can be shown solid, left as ghost voids, or covered by 8 overlapping regular
+  tetrahedra each;
 - **23-tet split**: 23 equal-volume tetrahedra.
 
 ## Run
@@ -55,11 +57,31 @@ the same way, halving its edge length:
 
 Every face in this view is equilateral (60° · 60° · 60°) at every depth.
 
-**Leaving octahedral voids:** instead of drawing the residual octahedra, they can be left
-empty and shown as amber ghost outlines. Only regular tetrahedra remain filled: after depth *n*,
-`7 + 32(6ⁿ − 1)/5` tetrahedra are drawn and `4·6ⁿ` octahedral voids remain, with void volume
-fraction `(16/23)(3/4)ⁿ` (69.6% at depth 0, 22.0% at depth 4). There are no overlaps—kept
-tetrahedra and voids share only boundary faces, edges, and vertices.
+**Residual octahedra (regular cells only):** the final octahedra can be shown three ways:
+
+- **Octahedra** (default): draw them solid as part of the regular-cell refinement above.
+- **Voids:** leave them empty as amber ghost outlines. Only regular tetrahedra remain filled: after
+  depth *n*, `7 + 32(6ⁿ − 1)/5` tetrahedra are drawn and `4·6ⁿ` octahedral voids remain, with
+  void volume fraction `(16/23)(3/4)ⁿ` (69.6% at depth 0, 22.0% at depth 4). There are no
+  overlaps—kept tetrahedra and voids share only boundary faces, edges, and vertices.
+- **Cover tets:** cover each residual regular octahedron with 8 regular tetrahedra, one built on
+  each of its faces. Each cover tetrahedron has its fourth vertex at the centroid of the opposite
+  face, so its edge equals the octahedron edge. Every cover tetrahedron lies inside its
+  octahedron, contains the pyramid from its face to the octahedron centre, and the 8 together
+  cover the octahedron completely; they overlap in the interior. Their extra overlapping volume
+  equals the residual octahedron volume, fraction `(16/23)(3/4)ⁿ` of the hull. This is an exact
+  cover by regular tetrahedra with allowed overlaps:
+
+  | Depth | Total tetrahedra | Unit tets | Refined tets | Cover tets | Overlap (% hull) |
+  | ----: | ---------------: | --------: | -----------: | ---------: | -------------: |
+  |     0 |               39 |         7 |            0 |         32 |          69.6% |
+  |     1 |              231 |         7 |           32 |        192 |          52.2% |
+  |     2 |            1,383 |         7 |          224 |      1,152 |          39.1% |
+  |     3 |            8,295 |         7 |        1,376 |      6,912 |          29.3% |
+  |     4 |           49,767 |         7 |        8,288 |     41,472 |          22.0% |
+
+  Every face is still equilateral (60° · 60° · 60°); the cover tetrahedra overlap rather than
+  introducing irregular pieces.
 
 **23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
 is 23 tetrahedra, all of volume √2 / 12:
@@ -75,8 +97,10 @@ Their faces are equilateral and right isosceles (45° · 45° · 90°).
 - **Regular cells / 23-tet split** switches between the two decompositions.
 - **Refinement depth** (regular cells only) recursively refines the octahedra from depth 0
   (11 cells) to depth 4 (13,479 cells).
-- **Leave octahedral voids** (regular cells only) empties the residual octahedra and draws them
-  as ghost outlines; stats, volume fill, and legend update accordingly.
+- **Residual octahedra** (regular cells only) switches the final octahedra between **Octahedra**
+  (solid), **Voids** (ghost outlines), and **Cover tets** (8 overlapping regular tetrahedra per
+  octahedron). Stats, legend, and copy update with the selected view; Cover tets has overlapping
+  pieces but no irregular tetrahedra.
 - Drag to orbit, scroll to zoom, right-drag to pan.
 - **Explode** slider separates the cells radially; the model pulls in slightly as it opens so
   every cell stays in view.

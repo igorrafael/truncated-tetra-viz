@@ -5,6 +5,7 @@ import {
   REGULAR_CELLS,
   REGULAR_TETRAHEDRA,
   TRUNCATED_EDGES,
+  coverOctahedron,
   refineOctahedron,
   regularCells,
   splitOctahedron,
@@ -12,6 +13,29 @@ import {
 } from "./geometry.js";
 
 const length = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+function pointInTetrahedron([a, b, c, d], p, eps = 1e-9) {
+  const u = b.map((value, i) => value - a[i]);
+  const v = c.map((value, i) => value - a[i]);
+  const w = d.map((value, i) => value - a[i]);
+  const q = p.map((value, i) => value - a[i]);
+  const det = dot(u, cross(v, w));
+  const alpha = dot(q, cross(v, w)) / det;
+  const beta = dot(u, cross(q, w)) / det;
+  const gamma = dot(u, cross(v, q)) / det;
+  return (
+    alpha >= -eps &&
+    beta >= -eps &&
+    gamma >= -eps &&
+    alpha + beta + gamma <= 1 + eps
+  );
+}
 
 function signedVolume([a, b, c, d]) {
   const ab = b.map((value, i) => value - a[i]);
@@ -143,8 +167,44 @@ for (const centre of OCTA_CENTRES) {
   }
 }
 
+// The eight face-based regular tetrahedra cover the octahedron, overlapping.
+const coverCentre = [1, 1, 1];
+const coverTets = coverOctahedron(coverCentre, 1);
+assert.equal(coverTets.length, 8);
+for (const tet of coverTets) {
+  assert.ok(pointInTetrahedron(tet, coverCentre));
+  const display = tet.map(toUnit);
+  for (const value of pairDistances(display)) assert.ok(Math.abs(value - 1) < 1e-12);
+  for (const vertex of tet) {
+    const distance =
+      Math.abs(vertex[0] - coverCentre[0]) +
+      Math.abs(vertex[1] - coverCentre[1]) +
+      Math.abs(vertex[2] - coverCentre[2]);
+    assert.ok(distance <= 1 + 1e-12);
+    assert.ok(insideTruncatedTetrahedron(vertex));
+  }
+}
+for (let ix = -8; ix <= 8; ix += 1) {
+  for (let iy = -8; iy <= 8; iy += 1) {
+    for (let iz = -8; iz <= 8; iz += 1) {
+      const offset = [ix / 8, iy / 8, iz / 8];
+      if (Math.abs(offset[0]) + Math.abs(offset[1]) + Math.abs(offset[2]) > 1 + 1e-12) {
+        continue;
+      }
+      const point = coverCentre.map((value, i) => value + offset[i]);
+      assert.ok(
+        coverTets.some((tet) => pointInTetrahedron(tet, point)),
+        `uncovered octahedron point ${offset}`,
+      );
+    }
+  }
+}
+
 const depthCounts = [];
+const coverDepthCounts = [];
 const MAX_TEST_DEPTH = 4;
+const TETRA_VOLUME_PER_EDGE_CUBED = Math.SQRT2 / 12;
+const hullVolume = (23 * Math.SQRT2) / 12;
 
 for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
   const cells = regularCells(depth);
@@ -174,7 +234,7 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
     const expected =
       cell.kind === "octa"
         ? (Math.SQRT2 / 3) * edge ** 3
-        : (Math.SQRT2 / 12) * edge ** 3;
+        : TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3;
     assert.ok(Math.abs(cellVolume - expected) < 1e-15);
     volume += cellVolume;
 
@@ -188,12 +248,48 @@ for (let depth = 0; depth <= MAX_TEST_DEPTH; depth += 1) {
       assert.ok(insideTruncatedTetrahedron(toFCC(vertex), 1e-9));
     }
   }
-  assert.ok(Math.abs(volume - (23 * Math.SQRT2) / 12) < 1e-9);
+  assert.ok(Math.abs(volume - hullVolume) < 1e-9);
+
+  // Covering each residual octahedron with its 8 face-based regular
+  // tetrahedra adds 32 * 6^depth regular cells and an overlap excess equal to
+  // the residual octahedron volume.
+  const coverCells = regularCells(depth, { coverOctas: true });
+  const expectedCoverTets = 8 * expectedOctas;
+  assert.equal(coverCells.filter((cell) => cell.kind === "regular").length, 7);
+  assert.equal(coverCells.filter((cell) => cell.kind === "tet").length, expectedRefinedTets);
+  assert.equal(coverCells.filter((cell) => cell.kind === "octa").length, 0);
+  assert.equal(coverCells.filter((cell) => cell.kind === "cover-tet").length, expectedCoverTets);
+  assert.equal(coverCells.length, 7 + expectedRefinedTets + expectedCoverTets);
+  coverDepthCounts.push(coverCells.length);
+
+  for (const cell of coverCells.filter((item) => item.kind === "cover-tet")) {
+    assert.equal(cell.level, depth);
+  }
+  for (let group = 0; group < 4; group += 1) {
+    assert.equal(
+      coverCells.filter((cell) => cell.kind === "cover-tet" && cell.group === group).length,
+      8 * 6 ** depth,
+    );
+  }
+
+  let coverVolume = 0;
+  for (const cell of coverCells) {
+    const cellVolume = checkRegularCell(cell);
+    const edge = 2 ** -cell.level;
+    const expected = TETRA_VOLUME_PER_EDGE_CUBED * edge ** 3;
+    assert.ok(Math.abs(cellVolume - expected) < 1e-15);
+    coverVolume += cellVolume;
+    for (const vertex of cell.vertices) {
+      assert.ok(insideTruncatedTetrahedron(toFCC(vertex), 1e-9));
+    }
+  }
+  const overlapVolume = 16 * (3 / 4) ** depth * TETRA_VOLUME_PER_EDGE_CUBED;
+  assert.ok(Math.abs(coverVolume - (hullVolume + overlapVolume)) < 1e-9);
 }
 
 assert.equal(REGULAR_CELLS.length, 63);
 assert.equal(depthCounts[1], 63);
 
 console.log(
-  `geometry ok: 23 split tetrahedra; regular refinement depths 0..${MAX_TEST_DEPTH}: ${depthCounts.join(", ")} cells`,
+  `geometry ok: 23 split tetrahedra; regular refinement depths 0..${MAX_TEST_DEPTH}: ${depthCounts.join(", ")} cells; covered depths 0..${MAX_TEST_DEPTH}: ${coverDepthCounts.join(", ")} tetrahedra`,
 );
