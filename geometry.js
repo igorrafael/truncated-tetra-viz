@@ -1,11 +1,17 @@
-// Geometry for the 23-tetrahedron dissection of the unit-edge truncated tetrahedron.
+// Geometry for the tetrahedron/octahedron decompositions of the unit-edge
+// truncated tetrahedron.
 //
 // Work first in FCC coordinates: integer points (x, y, z) with x + y + z even.
 // Nearest-neighbour distance is sqrt(2). The cell data below comes from the
 // regular tetrahedron with corners A=(0,0,0), B=(3,3,0), C=(3,0,3), D=(0,3,3).
-// Its unit tetrahedral-octahedral subdivision has 11 tetrahedra and 4 octahedra.
-// Removing the four corner tetrahedra leaves 7 tetrahedra and 4 octahedra:
-// the truncated tetrahedron. Each octahedron is then split along its x-diagonal.
+// Its unit tetrahedral-octahedral subdivision has 11 tetrahedra and 4
+// octahedra. Removing the four corner tetrahedra leaves 7 unit tetrahedra and
+// 4 unit octahedra: the truncated tetrahedron.
+//
+// * The 23-tetrahedron split cuts each octahedron along its x-diagonal.
+// * The regular-cell refinement replaces each octahedron by 8 regular
+//   tetrahedra and 6 regular octahedra at half the edge length, and can repeat
+//   that recursion to any depth.
 
 const SQRT2 = Math.SQRT2;
 
@@ -64,7 +70,7 @@ export const PIECES = [
   })),
   ...OCTA_CENTRES.flatMap((centre, octahedron) =>
     splitOctahedron(centre).map((vertices, index) => ({
-      kind: "octa",
+      kind: "split",
       group: octahedron,
       index,
       vertices: vertices.map(toUnit),
@@ -72,35 +78,49 @@ export const PIECES = [
   ),
 ];
 
+/** Vertex order is [ +x, -x, +y, -y, +z, -z ], matching the octahedron faces. */
+function octahedronVertices([cx, cy, cz], radius) {
+  return [
+    [cx + radius, cy, cz],
+    [cx - radius, cy, cz],
+    [cx, cy + radius, cz],
+    [cx, cy - radius, cz],
+    [cx, cy, cz + radius],
+    [cx, cy, cz - radius],
+  ];
+}
+
 /**
- * Refine a unit octahedron into regular cells of half the edge length.
+ * Refine one regular octahedron into regular cells of half the edge length.
  *
- * It becomes 8 regular tetrahedra (one on each face, apex at the centre) and
- * 6 regular octahedra (one at each original vertex). In FCC coordinates the
- * new vertices are edge midpoints, so they have half-integer coordinates.
+ * `centre` is in FCC coordinates and `radius` is its half-diagonal in FCC
+ * units (1 for a unit-edge octahedron; its display edge length is also
+ * `radius`). It becomes 8 regular tetrahedra (one on each face, apex at the
+ * centre) and 6 regular octahedra (one at each original vertex). Returned
+ * vertices are in FCC coordinates.
  */
-export function refineOctahedron([cx, cy, cz]) {
+export function refineOctahedron([cx, cy, cz], radius = 1) {
   const centre = [cx, cy, cz];
+  const half = radius / 2;
   const cells = [];
 
   // Eight small regular tetrahedra, one for each combination of face signs.
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const vx = [cx + sx, cy, cz];
-        const vy = [cx, cy + sy, cz];
-        const vz = [cx, cy, cz + sz];
+        const vx = [cx + sx * radius, cy, cz];
+        const vy = [cx, cy + sy * radius, cz];
+        const vz = [cx, cy, cz + sz * radius];
         const mid = (a, b) => a.map((value, axis) => (value + b[axis]) / 2);
         cells.push({
-          kind: "small-tet",
+          kind: "tet",
           vertices: [centre, mid(vx, vy), mid(vx, vz), mid(vy, vz)],
         });
       }
     }
   }
 
-  // Six small regular octahedra, one at each original vertex. Vertex order is
-  // [ +axis, -axis, +second, -second, +third, -third ] around the small centre.
+  // Six small regular octahedra, one at each original vertex.
   const directions = [
     [1, 0, 0],
     [-1, 0, 0],
@@ -110,39 +130,89 @@ export function refineOctahedron([cx, cy, cz]) {
     [0, 0, -1],
   ];
   for (const direction of directions) {
-    const smallCentre = [cx + direction[0] / 2, cy + direction[1] / 2, cz + direction[2] / 2];
+    const smallCentre = [
+      cx + direction[0] * half,
+      cy + direction[1] * half,
+      cz + direction[2] * half,
+    ];
     const axis = direction.findIndex((value) => value !== 0);
     const others = [0, 1, 2].filter((index) => index !== axis);
     const axes = [direction, [0, 0, 0], [0, 0, 0]];
     axes[1][others[0]] = 1;
     axes[2][others[1]] = 1;
     const vertices = axes.flatMap((vector) => [
-      smallCentre.map((value, index) => value + vector[index] / 2),
-      smallCentre.map((value, index) => value - vector[index] / 2),
+      smallCentre.map((value, index) => value + vector[index] * half),
+      smallCentre.map((value, index) => value - vector[index] * half),
     ]);
-    cells.push({ kind: "small-octa", vertices });
+    cells.push({ kind: "octa", centre: smallCentre, vertices });
   }
 
   return cells;
 }
 
-/** The regular-cell refinement: 7 unit tetrahedra plus 4 refined octahedra. */
-export const REGULAR_CELLS = [
-  ...REGULAR_TETRAHEDRA.map((vertices, index) => ({
+/**
+ * Regular cells after `depth` refinement recursions, in display coordinates.
+ *
+ * The 7 unit tetrahedra stay untouched. At each recursion every remaining
+ * octahedron becomes 8 regular tetrahedra and 6 regular octahedra at half the
+ * edge length. Cells have kind "regular" (the 7 unit tetrahedra), "tet"
+ * (refined tetrahedra) or "octa"; `level` is the recursion that created (or,
+ * for the final octahedra, last refined) the cell, and its edge is 2^-level.
+ */
+export function regularCells(depth = 1) {
+  const cells = REGULAR_TETRAHEDRA.map((vertices, index) => ({
     kind: "regular",
     group: null,
+    level: 0,
     index,
     vertices: vertices.map(toUnit),
-  })),
-  ...OCTA_CENTRES.flatMap((centre, octahedron) =>
-    refineOctahedron(centre).map((cell, index) => ({
-      kind: cell.kind,
-      group: octahedron,
-      index,
-      vertices: cell.vertices.map(toUnit),
-    })),
-  ),
-];
+  }));
+
+  let octas = OCTA_CENTRES.map((centre, group) => ({
+    centre,
+    radius: 1,
+    group,
+    level: 0,
+  }));
+
+  for (let level = 1; level <= depth; level += 1) {
+    const nextOctas = [];
+    for (const octa of octas) {
+      for (const cell of refineOctahedron(octa.centre, octa.radius)) {
+        if (cell.kind === "tet") {
+          cells.push({
+            kind: "tet",
+            group: octa.group,
+            level,
+            vertices: cell.vertices.map(toUnit),
+          });
+        } else {
+          nextOctas.push({
+            centre: cell.centre,
+            radius: octa.radius / 2,
+            group: octa.group,
+            level,
+          });
+        }
+      }
+    }
+    octas = nextOctas;
+  }
+
+  for (const octa of octas) {
+    cells.push({
+      kind: "octa",
+      group: octa.group,
+      level: octa.level,
+      vertices: octahedronVertices(octa.centre, octa.radius).map(toUnit),
+    });
+  }
+
+  return cells;
+}
+
+/** The first regular refinement (depth 1): 7 unit tets, 32 small tets, 24 small octas. */
+export const REGULAR_CELLS = regularCells(1);
 
 /** The 18 boundary edges of the truncated tetrahedron, in display coordinates. */
 export const TRUNCATED_EDGES = (() => {

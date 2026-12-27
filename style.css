@@ -149,7 +149,8 @@ h1 {
 }
 
 body[data-mode="regular"] .mode-split,
-body[data-mode="split"] .mode-regular {
+body[data-mode="split"] .mode-regular,
+body[data-mode="split"] .refine-control {
   display: none;
 }
 

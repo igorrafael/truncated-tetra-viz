@@ -5,7 +5,8 @@ Live: <https://igorrafael.github.io/truncated-tetra-viz/>
 A small, self-contained Three.js visualization of the unit-edge regular truncated tetrahedron,
 shown two ways:
 
-- **Regular cells** (default): 63 cells, every cell a regular tetrahedron or a regular octahedron;
+- **Regular cells** (default): 63 regular cells at refinement depth 1; the depth slider
+  recursively refines the octahedra through depth 4 (up to 13,479 cells);
 - **23-tet split**: 23 equal-volume tetrahedra.
 
 ## Run
@@ -35,13 +36,24 @@ truncated tetrahedron, consisting of:
 
 **Regular cells:** refine each unit octahedron by joining edge midpoints through its centre. It
 splits into 8 half-size regular tetrahedra (one on each face) and 6 half-size regular octahedra
-(one at each vertex). The result is 63 regular cells:
+(one at each vertex). The result at depth 1 is 63 regular cells:
 
 - 7 regular unit tetrahedra;
 - 32 small regular tetrahedra of edge 1/2;
 - 24 small regular octahedra of edge 1/2.
 
-Every face in this view is equilateral (60° · 60° · 60°).
+The 7 unit tetrahedra are never refined. Each further recursion refines every remaining octahedron
+the same way, halving its edge length:
+
+| Depth | Total cells | Refined tetrahedra | Regular octahedra |
+| ----: | ----------: | -----------------: | ----------------: |
+|     0 |          11 |                  0 |                 4 |
+|     1 |          63 |                 32 |                24 |
+|     2 |         375 |                224 |               144 |
+|     3 |       2,247 |              1,376 |               864 |
+|     4 |      13,479 |              8,288 |             5,184 |
+
+Every face in this view is equilateral (60° · 60° · 60°) at every depth.
 
 **23-tet split:** split each unit octahedron along a long diagonal into 4 tetrahedra. The result
 is 23 tetrahedra, all of volume √2 / 12:
@@ -55,6 +67,8 @@ Their faces are equilateral and right isosceles (45° · 45° · 90°).
 ## Controls
 
 - **Regular cells / 23-tet split** switches between the two decompositions.
+- **Refinement depth** (regular cells only) recursively refines the octahedra from depth 0
+  (11 cells) to depth 4 (13,479 cells).
 - Drag to orbit, scroll to zoom, right-drag to pan.
 - **Explode** slider separates the cells radially; the model pulls in slightly as it opens so
   every cell stays in view.
